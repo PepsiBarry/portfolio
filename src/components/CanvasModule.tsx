@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Stage, Layer, Rect, Text, Transformer } from 'react-konva'
+import { Stage, Layer, Rect, Text, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 
 /**
@@ -14,6 +14,8 @@ import type Konva from 'konva'
 
 const STAGE_WIDTH = 480
 const STAGE_HEIGHT = 320
+/** image 元素尚未被赋予真实图片时，content 字段的占位值 */
+const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 
 type ElementType = 'text' | 'image'
 
@@ -53,7 +55,7 @@ const initialElements: CanvasElement[] = [
     width: 140,
     height: 100,
     rotation: 0,
-    content: 'placeholder-image',
+    content: PLACEHOLDER_IMAGE_CONTENT,
     zIndex: 2,
   },
 ]
@@ -69,6 +71,30 @@ export default function CanvasModule() {
     setElements((prev) =>
       prev.map((el) => (el.id === id ? { ...el, ...patch } : el)),
     )
+  }
+
+  // 图片选择：Konva 画布本身不能弹出系统文件选择框，用一个隐藏的原生
+  // <input type="file"> 来承接，pendingImageTargetId 记录选择结果要写回哪个元素
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const pendingImageTargetId = useRef<string | null>(null)
+
+  const requestImagePick = (id: string) => {
+    pendingImageTargetId.current = id
+    fileInputRef.current?.click()
+  }
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    const targetId = pendingImageTargetId.current
+    e.target.value = '' // 允许连续两次选择同一个文件都能触发 onChange
+    if (!file || !targetId) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        handleChange(targetId, { content: reader.result })
+      }
+    }
+    reader.readAsDataURL(file)
   }
 
   // 编辑态下，点击覆盖层以外的任何地方都视为"点击空白处退出并保存"。
@@ -144,11 +170,12 @@ export default function CanvasModule() {
                     onChange={(patch) => handleChange(el.id, patch)}
                   />
                 ) : (
-                  <EditableImagePlaceholder
+                  <EditableImage
                     key={el.id}
                     element={el}
                     isSelected={el.id === selectedId}
                     onSelect={() => handleSelect(el.id)}
+                    onRequestImagePick={() => requestImagePick(el.id)}
                     onChange={(patch) => handleChange(el.id, patch)}
                   />
                 ),
@@ -194,6 +221,14 @@ export default function CanvasModule() {
           </div>
         )}
       </div>
+      {/* 隐藏的原生文件选择框，供所有图片元素共用；触发对象由 pendingImageTargetId 记录 */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileSelected}
+        className="hidden"
+      />
       <button
         type="button"
         onClick={handleSave}
@@ -217,18 +252,28 @@ interface EditableTextProps extends EditableElementProps {
   onStartEdit: () => void
 }
 
-/** 挂载 Transformer 并处理拖拽/缩放的公共逻辑 */
+interface EditableImageProps extends EditableElementProps {
+  onRequestImagePick: () => void
+}
+
+/**
+ * 挂载 Transformer 并处理拖拽/缩放的公共逻辑。
+ * extraDeps 用于图片场景：占位矩形加载完真实图片后会切换成另一个 Konva 节点，
+ * 仅靠 isSelected 不会触发重新绑定，需要额外把"是否已经是真实图片"这类信号
+ * 加进依赖数组，确保 Transformer 重新指向新的节点。
+ */
 function useTransformable(
   isSelected: boolean,
-  shapeRef: React.RefObject<Konva.Rect | Konva.Text>,
+  shapeRef: React.RefObject<Konva.Node>,
   trRef: React.RefObject<Konva.Transformer>,
+  extraDeps: unknown[] = [],
 ) {
   useEffect(() => {
     if (isSelected && trRef.current && shapeRef.current) {
       trRef.current.nodes([shapeRef.current])
       trRef.current.getLayer()?.batchDraw()
     }
-  }, [isSelected])
+  }, [isSelected, ...extraDeps])
 }
 
 function EditableText({
@@ -297,50 +342,86 @@ function EditableText({
   )
 }
 
-function EditableImagePlaceholder({
+function EditableImage({
   element,
   isSelected,
   onSelect,
+  onRequestImagePick,
   onChange,
-}: EditableElementProps) {
-  const shapeRef = useRef<Konva.Rect>(null)
+}: EditableImageProps) {
+  const shapeRef = useRef<Konva.Rect | Konva.Image>(null)
   const trRef = useRef<Konva.Transformer>(null)
-  useTransformable(isSelected, shapeRef, trRef)
+  const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null)
+  const hasRealImage = element.content !== PLACEHOLDER_IMAGE_CONTENT
+
+  // extraDeps 里带上 hasRealImage：占位矩形和真实图片是两个不同的 Konva 节点，
+  // 图片刚加载完成时（isSelected 没变化）也要强制重新把 Transformer 绑到新节点上
+  useTransformable(isSelected, shapeRef, trRef, [hasRealImage])
+
+  useEffect(() => {
+    if (!hasRealImage) {
+      setLoadedImage(null)
+      return
+    }
+    const img = new window.Image()
+    img.onload = () => setLoadedImage(img)
+    img.src = element.content
+    return () => {
+      img.onload = null
+    }
+  }, [hasRealImage, element.content])
+
+  const handleClick = () => {
+    onSelect()
+    // 仅在还是占位色块时，点击才直接弹出文件选择；已经有真实图片后，
+    // 单击只做选中，双击才重新换图——避免每次想选中/拖动图片都弹系统对话框
+    if (!hasRealImage) onRequestImagePick()
+  }
+
+  const commonProps = {
+    x: element.x,
+    y: element.y,
+    width: element.width,
+    height: element.height,
+    rotation: element.rotation,
+    draggable: true,
+    onClick: handleClick,
+    onTap: handleClick,
+    onDblClick: onRequestImagePick,
+    onDblTap: onRequestImagePick,
+    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
+      onChange({ x: e.target.x(), y: e.target.y() })
+    },
+    onTransformEnd: () => {
+      const node = shapeRef.current
+      if (!node) return
+      const scaleX = node.scaleX()
+      const scaleY = node.scaleY()
+      node.scaleX(1)
+      node.scaleY(1)
+      onChange({
+        x: node.x(),
+        y: node.y(),
+        width: Math.max(20, node.width() * scaleX),
+        height: Math.max(20, node.height() * scaleY),
+        rotation: node.rotation(),
+      })
+    },
+  }
 
   return (
     <>
-      <Rect
-        ref={shapeRef}
-        x={element.x}
-        y={element.y}
-        width={element.width}
-        height={element.height}
-        rotation={element.rotation}
-        fill="#93c5fd"
-        stroke="#3b82f6"
-        strokeWidth={1}
-        draggable
-        onClick={onSelect}
-        onTap={onSelect}
-        onDragEnd={(e) => {
-          onChange({ x: e.target.x(), y: e.target.y() })
-        }}
-        onTransformEnd={() => {
-          const node = shapeRef.current
-          if (!node) return
-          const scaleX = node.scaleX()
-          const scaleY = node.scaleY()
-          node.scaleX(1)
-          node.scaleY(1)
-          onChange({
-            x: node.x(),
-            y: node.y(),
-            width: Math.max(20, node.width() * scaleX),
-            height: Math.max(20, node.height() * scaleY),
-            rotation: node.rotation(),
-          })
-        }}
-      />
+      {loadedImage ? (
+        <KonvaImage ref={shapeRef as React.RefObject<Konva.Image>} image={loadedImage} {...commonProps} />
+      ) : (
+        <Rect
+          ref={shapeRef as React.RefObject<Konva.Rect>}
+          fill="#93c5fd"
+          stroke="#3b82f6"
+          strokeWidth={1}
+          {...commonProps}
+        />
+      )}
       {isSelected && (
         <Transformer
           ref={trRef}
