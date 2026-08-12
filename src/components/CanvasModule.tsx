@@ -16,6 +16,13 @@ const STAGE_WIDTH = 480
 const STAGE_HEIGHT = 320
 /** image 元素尚未被赋予真实图片时，content 字段的占位值 */
 const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
+/**
+ * 临时验证方案：直接把画布内容整个存进 localStorage。
+ * 这不是最终方案——正式的持久化应该是站点所有者在编辑模式下导出 JSON，
+ * 手动提交回仓库的 content.json（见 CLAUDE.md）。这里只是为了在这一步
+ * 快速验证"保存后刷新页面，内容能恢复"这条链路，不代表最终数据流向。
+ */
+const STORAGE_KEY = 'canvas-module-prototype-elements'
 
 type ElementType = 'text' | 'image'
 
@@ -63,8 +70,28 @@ const initialElements: CanvasElement[] = [
   },
 ]
 
+/** 从 localStorage 恢复上次保存的画布内容；读不到或格式不对就回退到硬编码 demo 数据 */
+function loadPersistedElements(): CanvasElement[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return initialElements
+    const parsed = JSON.parse(raw)
+    const isValid =
+      Array.isArray(parsed) &&
+      parsed.every(
+        (el) =>
+          el &&
+          typeof el.id === 'string' &&
+          (el.type === 'text' || el.type === 'image'),
+      )
+    return isValid ? parsed : initialElements
+  } catch {
+    return initialElements
+  }
+}
+
 export default function CanvasModule() {
-  const [elements, setElements] = useState<CanvasElement[]>(initialElements)
+  const [elements, setElements] = useState<CanvasElement[]>(loadPersistedElements)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   /** 当前正在编辑内容/字号的文字元素 id；非空时该元素改用 HTML 覆盖层渲染 */
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -152,6 +179,15 @@ export default function CanvasModule() {
   const handleSave = () => {
     const json = JSON.stringify(elements, null, 2)
     console.log('[CanvasModule] 导出 JSON:', json)
+    // 临时验证方案：同步写一份到 localStorage，让"刷新后内容能恢复"这条链路跑通。
+    // 真正的持久化仍然是站点所有者手动导出上面这份 JSON、提交进仓库的 content.json。
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(elements))
+    } catch (err) {
+      // 图片会以 base64 存进 content，几张大图就可能超过 localStorage 的容量上限
+      // （一般 5-10MB），这里只做原型验证，暂不处理超限后的降级方案
+      console.warn('[CanvasModule] 写入 localStorage 失败（可能超出容量上限）:', err)
+    }
   }
 
   /** 新增元素统一走这里：追加到 elements 末尾、zIndex 设为最大值+1、并直接选中它 */
