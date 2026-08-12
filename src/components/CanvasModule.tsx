@@ -114,6 +114,25 @@ export default function CanvasModule() {
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [editingId])
 
+  // 选中元素后按 Delete 删除。同时兼容 Backspace——很多笔记本键盘
+  // （尤其 Mac）上标着"delete"的键，浏览器实际报的 e.key 是 'Backspace'，
+  // 只处理 Delete 会导致这部分用户删不掉元素。
+  // 编辑文字内容/字号时（editingId 非空）以及焦点停留在任何 input/textarea 上时，
+  // 这两个键应该是正常的文本编辑操作，必须让它们直接跳过，不能被拦截去删元素。
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!selectedId || editingId) return
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      const activeTag = document.activeElement?.tagName
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+      e.preventDefault()
+      setElements((prev) => prev.filter((el) => el.id !== selectedId))
+      setSelectedId(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedId, editingId])
+
   /** 选中某个元素：置为当前选中项，并把它的 zIndex 置为最大值+1，实现"点哪个哪个置顶" */
   const handleSelect = (id: string) => {
     setSelectedId(id)
