@@ -32,6 +32,8 @@ interface CanvasElement {
   zIndex: number
   /** 仅 text 类型使用；image 上此字段无意义 */
   fontSize?: number
+  /** 仅 image 类型使用；缩放时是否强制保持宽高比。text 不提供这个选项 */
+  lockAspectRatio?: boolean
 }
 
 const initialElements: CanvasElement[] = [
@@ -57,6 +59,7 @@ const initialElements: CanvasElement[] = [
     rotation: 0,
     content: PLACEHOLDER_IMAGE_CONTENT,
     zIndex: 2,
+    lockAspectRatio: true,
   },
 ]
 
@@ -183,10 +186,12 @@ export default function CanvasModule() {
       height: 100,
       rotation: 0,
       content: PLACEHOLDER_IMAGE_CONTENT,
+      lockAspectRatio: true,
     })
   }
 
   const editingElement = elements.find((el) => el.id === editingId) ?? null
+  const selectedElement = elements.find((el) => el.id === selectedId) ?? null
 
   return (
     <div className="inline-flex flex-col items-start gap-3 rounded-lg border border-gray-300 p-4">
@@ -209,6 +214,21 @@ export default function CanvasModule() {
           + 添加图片
         </button>
       </div>
+      {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西 */}
+      {selectedElement?.type === 'image' && (
+        <label className="flex items-center gap-1.5 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            checked={selectedElement.lockAspectRatio ?? true}
+            onChange={(e) =>
+              handleChange(selectedElement.id, {
+                lockAspectRatio: e.target.checked,
+              })
+            }
+          />
+          锁定比例（缩放图片时保持宽高比）
+        </label>
+      )}
       {/* position: relative 作为编辑覆盖层的定位参照系，坐标系与 Stage 内部坐标 1:1 对齐 */}
       <div className="relative" style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT }}>
         <Stage
@@ -402,6 +422,9 @@ function EditableText({
         <Transformer
           ref={trRef}
           rotateEnabled={false}
+          // 文字框不提供"锁定比例"选项：拉宽/压扁文本框比强制保持原比例更常用，
+          // 所以这里固定为 false，让宽高可以独立调整
+          keepRatio={false}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
             return newBox
@@ -496,6 +519,7 @@ function EditableImage({
         <Transformer
           ref={trRef}
           rotateEnabled={false}
+          keepRatio={element.lockAspectRatio ?? true}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
             return newBox
