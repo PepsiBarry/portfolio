@@ -1,0 +1,32 @@
+import CanvasModule from './CanvasModule'
+
+/**
+ * react-grid-layout 网格项里承载 CanvasModule 的外壳。
+ *
+ * 内外两层拖拽事件隔离的做法：外层 <GridLayout> 配置了
+ * draggableHandle=".grid-drag-handle"——这是一个"白名单"选择器，
+ * react-grid-layout 只允许从匹配这个选择器的元素上发起拖拽来移动网格项，
+ * 别处一律不响应。所以只要把这条手柄做成模块里唯一带有
+ * .grid-drag-handle 的元素，下面 CanvasModule 的整片区域（画布、
+ * 工具栏按钮、锁定比例勾选框……不管以后内部再加什么新交互）就永远
+ * 不需要额外处理，天然不会被外层"抢"走鼠标事件。
+ * 比起"黑名单"式的 draggableCancel，这里不用惦记着给每个新增的内部
+ * 交互元素都补一个 cancel class，更简单也更不容易漏。
+ *
+ * 网格项右下角的缩放手柄是 react-grid-layout/react-resizable 自己渲染
+ * 的独立 DOM 节点，直接叠在网格项右下角，跟上面的拖拽白名单机制无关，
+ * 不需要额外处理。缩放网格项时，CanvasModule 内部的 ResizeObserver 会
+ * 测量到新的容器尺寸并同步调整 Konva Stage 的大小。
+ */
+export default function GridCanvasModule() {
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
+      <div className="grid-drag-handle flex-none cursor-move select-none border-b border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-500">
+        ⠿ 项目卡片（拖动此处移动模块，右下角拖拽调整大小）
+      </div>
+      <div className="min-h-0 min-w-0 flex-1">
+        <CanvasModule />
+      </div>
+    </div>
+  )
+}

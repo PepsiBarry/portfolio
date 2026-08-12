@@ -6,14 +6,16 @@ import type Konva from 'konva'
  * CanvasModule 原型
  *
  * 目标：验证"项目卡片"模块内部自由编辑（类简化版 Canva）的核心链路：
- *   拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 导出 JSON / 持久化
+ *   拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 导出 JSON / 持久化 ->
+ *   接入外层 react-grid-layout
  *
  * 范围限制（原型阶段，故意不做）：
- *   - 不考虑其他模块类型、不考虑整体页面布局（除接入 react-grid-layout 的最小验证外）
+ *   - 不考虑其他模块类型、不考虑真正的整体页面布局/多模块编排
  */
 
-const STAGE_WIDTH = 480
-const STAGE_HEIGHT = 320
+/** 独立使用（不传 width/height）时的默认画布尺寸 */
+const DEFAULT_STAGE_WIDTH = 480
+const DEFAULT_STAGE_HEIGHT = 320
 /** image 元素尚未被赋予真实图片时，content 字段的占位值 */
 const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 /**
@@ -96,6 +98,32 @@ export default function CanvasModule() {
   /** 当前正在编辑内容/字号的文字元素 id；非空时该元素改用 HTML 覆盖层渲染 */
   const [editingId, setEditingId] = useState<string | null>(null)
   const editOverlayRef = useRef<HTMLDivElement>(null)
+
+  // 画布区域的实际像素尺寸不是写死的，而是用 ResizeObserver 量出容器
+  // 当前的真实大小。这样不管 CanvasModule 是独立使用还是被塞进
+  // react-grid-layout 的网格项里，画布都会跟随它所在容器的尺寸变化——
+  // 网格项被拖拽缩放时，Stage 也会跟着变。初始值只是给 ResizeObserver
+  // 回调触发前的第一帧兜底，避免画布短暂以 0 尺寸渲染。
+  const canvasAreaRef = useRef<HTMLDivElement>(null)
+  const [stageSize, setStageSize] = useState({
+    width: DEFAULT_STAGE_WIDTH,
+    height: DEFAULT_STAGE_HEIGHT,
+  })
+
+  useEffect(() => {
+    const el = canvasAreaRef.current
+    if (!el) return
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) {
+        setStageSize({ width, height })
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const handleChange = (id: string, patch: Partial<CanvasElement>) => {
     setElements((prev) =>
@@ -230,29 +258,29 @@ export default function CanvasModule() {
   const selectedElement = elements.find((el) => el.id === selectedId) ?? null
 
   return (
-    <div className="inline-flex flex-col items-start gap-3 rounded-lg border border-gray-300 p-4">
-      <div className="text-sm text-gray-500">
-        CanvasModule 原型 —— 拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
+    <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
+      <div className="flex-none text-xs text-gray-500">
+        CanvasModule —— 拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-none gap-2">
         <button
           type="button"
           onClick={handleAddText}
-          className="rounded border border-gray-400 px-2 py-1 text-sm hover:bg-gray-100"
+          className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
         >
           + 添加文字
         </button>
         <button
           type="button"
           onClick={handleAddImage}
-          className="rounded border border-gray-400 px-2 py-1 text-sm hover:bg-gray-100"
+          className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
         >
           + 添加图片
         </button>
       </div>
       {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西 */}
       {selectedElement?.type === 'image' && (
-        <label className="flex items-center gap-1.5 text-sm text-gray-600">
+        <label className="flex flex-none items-center gap-1.5 text-xs text-gray-600">
           <input
             type="checkbox"
             checked={selectedElement.lockAspectRatio ?? true}
@@ -265,11 +293,16 @@ export default function CanvasModule() {
           锁定比例（缩放图片时保持宽高比）
         </label>
       )}
-      {/* position: relative 作为编辑覆盖层的定位参照系，坐标系与 Stage 内部坐标 1:1 对齐 */}
-      <div className="relative" style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT }}>
+      {/*
+        flex-1 min-h-0 min-w-0：在 flex 列容器里让画布区域撑满除工具栏/按钮之外的
+        剩余空间，min-h-0/min-w-0 是必须的——不加的话 flex 子项默认不能收缩到比
+        内容更小，容器变小时画布区域会溢出而不是跟着变小。
+        同时这个 div 也是编辑覆盖层的定位参照系，坐标系与 Stage 内部坐标 1:1 对齐。
+      */}
+      <div ref={canvasAreaRef} className="relative min-h-0 min-w-0 flex-1">
         <Stage
-          width={STAGE_WIDTH}
-          height={STAGE_HEIGHT}
+          width={stageSize.width}
+          height={stageSize.height}
           className="border border-dashed border-gray-400 bg-white"
           onMouseDown={(e) => {
             // 点击空白区域取消选中
@@ -358,7 +391,7 @@ export default function CanvasModule() {
       <button
         type="button"
         onClick={handleSave}
-        className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700"
+        className="flex-none rounded bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700"
       >
         保存
       </button>
