@@ -132,12 +132,63 @@ export default function CanvasModule() {
     console.log('[CanvasModule] 导出 JSON:', json)
   }
 
+  /** 新增元素统一走这里：追加到 elements 末尾、zIndex 设为最大值+1、并直接选中它 */
+  const addElement = (partial: Omit<CanvasElement, 'id' | 'zIndex'>) => {
+    const id = `${partial.type}-${crypto.randomUUID()}`
+    setElements((prev) => {
+      const maxZIndex = prev.length ? Math.max(...prev.map((el) => el.zIndex)) : 0
+      return [...prev, { ...partial, id, zIndex: maxZIndex + 1 }]
+    })
+    setSelectedId(id)
+  }
+
+  const handleAddText = () => {
+    addElement({
+      type: 'text',
+      x: 20,
+      y: 20,
+      width: 160,
+      height: 50,
+      rotation: 0,
+      content: '新文本',
+      fontSize: 20,
+    })
+  }
+
+  const handleAddImage = () => {
+    addElement({
+      type: 'image',
+      x: 20,
+      y: 20,
+      width: 140,
+      height: 100,
+      rotation: 0,
+      content: PLACEHOLDER_IMAGE_CONTENT,
+    })
+  }
+
   const editingElement = elements.find((el) => el.id === editingId) ?? null
 
   return (
     <div className="inline-flex flex-col items-start gap-3 rounded-lg border border-gray-300 p-4">
       <div className="text-sm text-gray-500">
         CanvasModule 原型 —— 拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleAddText}
+          className="rounded border border-gray-400 px-2 py-1 text-sm hover:bg-gray-100"
+        >
+          + 添加文字
+        </button>
+        <button
+          type="button"
+          onClick={handleAddImage}
+          className="rounded border border-gray-400 px-2 py-1 text-sm hover:bg-gray-100"
+        >
+          + 添加图片
+        </button>
       </div>
       {/* position: relative 作为编辑覆盖层的定位参照系，坐标系与 Stage 内部坐标 1:1 对齐 */}
       <div className="relative" style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT }}>
