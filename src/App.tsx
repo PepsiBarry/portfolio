@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import GridLayout, { WidthProvider } from 'react-grid-layout'
+import type { Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import GridCanvasModule from './components/GridCanvasModule'
@@ -23,15 +24,16 @@ import type { CanvasElement, ContentItemSeed, ContentKind, ContentSeed, ProfileS
  *      profileData（moduleId 是 profile 的那个）或者 contentData 对应
  *      条目（按 refId 匹配 projects/education/experience 数组里的一项）。
  *   3. 页面顶部的"导出配置"按钮把此刻内存里最新的 profileData/contentData/
- *      layoutConfig 三份数据分别序列化成 JSON，触发浏览器下载三个文件
+ *      layoutModules 三份数据分别序列化成 JSON，触发浏览器下载三个文件
  *      （profile.json / content.json / layout.json）。
  *   4. 下载下来的三个文件需要手动替换 /config 目录下的同名文件、
  *      git commit 提交——这一步是有意留给人工操作的，不在程序里自动化。
  *
- * layout.json 本轮不参与"编辑"（网格模块的位置/尺寸拖拽不会同步回这三个
- * 导出文件），导出的 layout.json 就是加载时读到的原始内容——见
- * SESSION_SUMMARY.md 里"跟需求描述不完全一致的地方"一节，这是有意的
- * 简化决策，不是遗漏。
+ * layout.json 参与编辑：layoutModules 是 App 级别的 React state，初始值
+ * 来自 config/layout.json；<ResponsiveWidthGridLayout> 的 onLayoutChange
+ * 在每次挂载/拖拽/缩放网格模块之后把最新的 x/y/w/h 合并回 layoutModules
+ * （按 moduleId 匹配，见 handleLayoutChange），"导出配置"导出的
+ * layout.json 用的是这份最新 state，不是原始导入的静态 JSON。
  *
  * "站主编辑模式 / 访客浏览模式"分离：访问 `?edit=1` 时是编辑模式（完整
  * 工具栏：拖拽网格模块、拖拽/添加/编辑画布元素、每个模块的"保存"、顶部
@@ -83,8 +85,8 @@ function contentListKey(kind: 'project' | 'education' | 'experience'): keyof Con
   return kind === 'project' ? 'projects' : kind
 }
 
-// layout.json 本轮不参与编辑（见文件头注释），维持模块级常量，不用 state
-const layoutConfig = layoutJson as { modules: LayoutModuleConfig[] }
+/** config/layout.json 的初始内容，只在 App 的 layoutModules state 惰性初始化时读一次 */
+const initialLayoutModules = (layoutJson as { modules: LayoutModuleConfig[] }).modules
 
 const canvasConstraints = MODULE_REGISTRY['free-canvas']
 
@@ -115,17 +117,20 @@ function labelFor(mod: LayoutModuleConfig, seed: ContentSeed): string {
   }
 }
 
-const rglLayout = layoutConfig.modules.map((mod) => ({
-  i: mod.moduleId,
-  x: mod.x,
-  y: mod.y,
-  w: mod.w,
-  h: mod.h,
-  minW: canvasConstraints.minW,
-  maxW: canvasConstraints.maxW,
-  minH: canvasConstraints.minH,
-  maxH: canvasConstraints.maxH,
-}))
+/** layoutModules（App state）转成 react-grid-layout 要的 layout 数组格式，尺寸约束读注册表 */
+function toRglLayout(modules: LayoutModuleConfig[]) {
+  return modules.map((mod) => ({
+    i: mod.moduleId,
+    x: mod.x,
+    y: mod.y,
+    w: mod.w,
+    h: mod.h,
+    minW: canvasConstraints.minW,
+    maxW: canvasConstraints.maxW,
+    minH: canvasConstraints.minH,
+    maxH: canvasConstraints.maxH,
+  }))
+}
 
 /** 触发浏览器下载一个 JSON 文件；用 Blob + 临时 <a download> 实现，不依赖任何第三方库 */
 function downloadJsonFile(filename: string, data: unknown) {
@@ -147,6 +152,7 @@ function App() {
   const [isEditMode] = useState(getIsEditMode)
   const [profileData, setProfileData] = useState<ProfileSeed>(() => profileSeedJson as ProfileSeed)
   const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
+  const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
 
   /** 某个模块点击"保存"时调用：把它最新的 canvasElements 写回 profileData 或 contentData 对应条目 */
   const handleModuleSave = (mod: LayoutModuleConfig, elements: CanvasElement[]) => {
@@ -161,10 +167,26 @@ function App() {
     }))
   }
 
+  /**
+   * react-grid-layout 拖拽/缩放某个模块（或者挂载时）触发：newLayout 是全部
+   * 模块的 {i, x, y, w, h}，按 i（就是 moduleId）匹配合并回 layoutModules，
+   * 只更新位置/尺寸这四个字段，contentKind/refId 不变。
+   */
+  const handleLayoutChange = (newLayout: Layout[]) => {
+    setLayoutModules((prev) =>
+      prev.map((mod) => {
+        const updated = newLayout.find((item) => item.i === mod.moduleId)
+        if (!updated) return mod
+        if (updated.x === mod.x && updated.y === mod.y && updated.w === mod.w && updated.h === mod.h) return mod
+        return { ...mod, x: updated.x, y: updated.y, w: updated.w, h: updated.h }
+      }),
+    )
+  }
+
   const handleExportConfig = () => {
     downloadJsonFile('profile.json', profileData)
     downloadJsonFile('content.json', contentData)
-    downloadJsonFile('layout.json', layoutConfig)
+    downloadJsonFile('layout.json', { modules: layoutModules })
   }
 
   return (
@@ -189,7 +211,8 @@ function App() {
       <div className="w-full" style={{ maxWidth: GRID_MAX_WIDTH }}>
         <ResponsiveWidthGridLayout
           className="border border-dashed border-gray-300"
-          layout={rglLayout}
+          layout={toRglLayout(layoutModules)}
+          onLayoutChange={handleLayoutChange}
           cols={GRID_COLS}
           rowHeight={ROW_HEIGHT}
           draggableHandle=".grid-drag-handle"
@@ -199,7 +222,7 @@ function App() {
           isDraggable={isEditMode}
           isResizable={isEditMode}
         >
-          {layoutConfig.modules.map((mod) => {
+          {layoutModules.map((mod) => {
             const seed = resolveSeed(mod, profileData, contentData)
             return (
               <div key={mod.moduleId}>
