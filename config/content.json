@@ -1,0 +1,86 @@
+{
+  "projects": [
+    {
+      "id": "project-zhongcaoji",
+      "title": "种草机",
+      "oneLiner": "AI 玩具营销内容生成 SaaS 平台",
+      "role": "独立主导产品设计与全栈开发",
+      "techStack": ["Vue3", "Node.js", "PostgreSQL"],
+      "highlight": "批量生成、历史记录、ZIP 导出、管理后台一体化",
+      "period": "",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    },
+    {
+      "id": "project-ros2-warehouse-robot",
+      "title": "ROS2 仓储机器人",
+      "oneLiner": "本科毕业设计",
+      "role": "独立完成",
+      "techStack": ["ROS2"],
+      "highlight": "300 次测试 96.7% 成功率",
+      "period": "",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    },
+    {
+      "id": "project-stm32-outdoor-security",
+      "title": "STM32 户外安全系统",
+      "oneLiner": "嵌入式物联网项目",
+      "role": "独立完成",
+      "techStack": ["STM32", "IoT"],
+      "highlight": "课程评分 94/100",
+      "period": "",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    },
+    {
+      "id": "project-csharp-test-data-analysis",
+      "title": "C# 测试数据分析系统",
+      "oneLiner": "上位机开发",
+      "role": "独立完成",
+      "techStack": ["C#", "WinForms"],
+      "highlight": "",
+      "period": "",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    }
+  ],
+  "education": [
+    {
+      "id": "education-bit-uclan",
+      "title": "北京理工大学 × University of Lancashire 2+1 联合培养项目",
+      "oneLiner": "",
+      "role": "BEng (Hons) Electronic Engineering，一等学位前 3%",
+      "techStack": [],
+      "highlight": "一等学位前 3%",
+      "period": "2022 - 2026",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    }
+  ],
+  "experience": [
+    {
+      "id": "experience-jingjiawei",
+      "title": "景嘉微电子",
+      "oneLiner": "",
+      "role": "GPU 内核驱动测试实习",
+      "techStack": [],
+      "highlight": "",
+      "period": "",
+      "description": "",
+      "links": {},
+      "image": "",
+      "canvasElements": null
+    }
+  ]
+}
