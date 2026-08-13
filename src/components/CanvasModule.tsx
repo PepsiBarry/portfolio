@@ -90,6 +90,64 @@ function loadInitialElements(
   return buildTemplate(contentKind, seed)
 }
 
+/** 简单的矩形重叠判定（AABB），不考虑旋转——够用于下面"新增元素避免完全叠在
+ *  一起"这个场景，不需要真正的碰撞检测算法 */
+function boxesOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
+/** 新增元素时每次尝试的固定错开步长（像素） */
+const ADD_ELEMENT_OFFSET_STEP = 20
+/** 最多尝试错开几次——避免画布极端拥挤时无限找位置，找不到就用最后一次尝试的位置 */
+const ADD_ELEMENT_MAX_TRIES = 10
+
+/**
+ * 新增元素的默认位置如果跟已有元素明显重叠，按固定步长（ADD_ELEMENT_OFFSET_STEP）
+ * 沿对角线级联错开，直到不再重叠或达到尝试次数上限——不做真正的碰撞检测/自动
+ * 排版算法，只是避免"点了添加按钮，新元素跟已有内容完全叠在一起、看起来像没
+ * 反应"这个问题（UX_REVIEW.md F6）。
+ *
+ * 级联的起点用 existing.length（已有多少个元素）而不是每次都从 0 开始数——
+ * 否则连续点几次"添加"，每次都沿着同一条从 (desired.x, desired.y) 出发、
+ * 步长相同的对角线走同样多步，画布比较拥挤时会全部卡在同一个"最后一步仍然
+ * 重叠但已经到达尝试上限"的终点，反而集体叠在一起（这是实现时实测出来的真实
+ * 问题：连续新增 3 次文字，3 个新元素最后全部落在完全相同的坐标上）。用
+ * existing.length 错开起点后，连续新增时每一次的搜索路径都不一样，不会再
+ * 收敛到同一个点。
+ */
+function findNonOverlappingPosition(
+  desired: { x: number; y: number; width: number; height: number },
+  existing: CanvasElement[],
+): { x: number; y: number } {
+  // 先原样试一次：画布本来是空的、或者默认位置本来就没跟任何已有元素重叠，
+  // 直接用原始位置，不用平白无故偏移
+  if (!existing.some((el) => boxesOverlap(desired, el))) {
+    return { x: desired.x, y: desired.y }
+  }
+  const startStep = existing.length
+  let lastCandidate = { x: desired.x, y: desired.y }
+  for (let i = 0; i < ADD_ELEMENT_MAX_TRIES; i++) {
+    const step = startStep + i
+    const candidate = {
+      x: desired.x + step * ADD_ELEMENT_OFFSET_STEP,
+      y: desired.y + step * ADD_ELEMENT_OFFSET_STEP,
+      width: desired.width,
+      height: desired.height,
+    }
+    lastCandidate = candidate
+    if (!existing.some((el) => boxesOverlap(candidate, el))) {
+      return candidate
+    }
+  }
+  // 尝试次数用完还是重叠（画布非常拥挤）：退回最后一次尝试的位置——虽然还是
+  // 重叠，但至少跟其他新增的元素、跟默认位置本身都错开了，不会看起来像叠在
+  // 同一个点上
+  return lastCandidate
+}
+
 interface CanvasModuleProps {
   /** 全局唯一的模块实例 id（对应 config/layout.json 里的 moduleId），用作 localStorage key */
   moduleId: string
@@ -246,12 +304,17 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
     }
   }
 
-  /** 新增元素统一走这里：追加到 elements 末尾、zIndex 设为最大值+1、并直接选中它 */
+  /**
+   * 新增元素统一走这里：默认位置如果跟已有内容明显重叠就稍微错开
+   * （见 findNonOverlappingPosition），追加到 elements 末尾、zIndex
+   * 设为最大值+1、并直接选中它。
+   */
   const addElement = (partial: Omit<CanvasElement, 'id' | 'zIndex'>) => {
     const id = `${partial.type}-${crypto.randomUUID()}`
     setElements((prev) => {
       const maxZIndex = prev.length ? Math.max(...prev.map((el) => el.zIndex)) : 0
-      return [...prev, { ...partial, id, zIndex: maxZIndex + 1 }]
+      const { x, y } = findNonOverlappingPosition(partial, prev)
+      return [...prev, { ...partial, id, x, y, zIndex: maxZIndex + 1 }]
     })
     setSelectedId(id)
   }
@@ -505,6 +568,17 @@ function useTransformable(
   }, [isSelected, ...extraDeps])
 }
 
+/**
+ * 悬停在可拖拽元素上时把鼠标光标切换成"move"，离开恢复默认箭头——纯视觉
+ * 提示，让用户不用先点一下试试才知道"这个东西能拖"（UX_REVIEW.md F2）。
+ * 直接改 Konva Stage 容器的 CSS cursor，跟 GridCanvasModule 拖拽手柄条
+ * 用的 `cursor-move` class 是同一个视觉语言。
+ */
+function setStageCursor(e: Konva.KonvaEventObject<Event>, cursor: string) {
+  const stage = e.target.getStage()
+  if (stage) stage.container().style.cursor = cursor
+}
+
 function EditableText({
   element,
   elements,
@@ -540,6 +614,8 @@ function EditableText({
         onTap={onSelect}
         onDblClick={onStartEdit}
         onDblTap={onStartEdit}
+        onMouseEnter={(e) => setStageCursor(e, 'move')}
+        onMouseLeave={(e) => setStageCursor(e, 'default')}
         onDragMove={(e) => {
           const node = e.target
           const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
@@ -653,6 +729,8 @@ function EditableImage({
     onTap: handleClick,
     onDblClick: onRequestImagePick,
     onDblTap: onRequestImagePick,
+    onMouseEnter: (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'move'),
+    onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'default'),
     onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
       const node = e.target
       const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
