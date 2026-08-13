@@ -1,82 +1,51 @@
 import { useEffect, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Text, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
+import { buildTemplate } from '../templates'
+import {
+  PLACEHOLDER_IMAGE_CONTENT,
+  type CanvasElement,
+  type ContentKind,
+  type ContentSeed,
+} from '../types'
 
 /**
- * CanvasModule 原型
+ * CanvasModule —— 唯一的模块类型：自由画布模块
  *
- * 目标：验证"项目卡片"模块内部自由编辑（类简化版 Canva）的核心链路：
- *   拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 导出 JSON / 持久化 ->
- *   接入外层 react-grid-layout
+ * 个人信息、每个项目、教育经历、实习经历都是这一种模块的实例，区别只是
+ * 传入的 contentKind + seed 不同，从而决定：
+ *   1. canvasElements 为 null（该内容首次创建、还没有人编辑保存过）时，
+ *      用哪份官方模板（src/templates.ts）生成初始画布元素；
+ *   2. canvasElements 不为 null（config/*.json 里已经保存过编辑结果）时，
+ *      直接加载已保存的内容，不再套用模板。
  *
- * 范围限制（原型阶段，故意不做）：
- *   - 不考虑其他模块类型、不考虑真正的整体页面布局/多模块编排
+ * 核心交互链路：拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 持久化
+ *
+ * 范围限制（原型阶段，故意不做，见 CANVAS_ARCHITECTURE.md 第 5 节）：
+ *   - 不考虑真正的整体页面布局响应式断点
  */
 
 /** 独立使用（不传 width/height）时的默认画布尺寸 */
 const DEFAULT_STAGE_WIDTH = 480
 const DEFAULT_STAGE_HEIGHT = 320
-/** image 元素尚未被赋予真实图片时，content 字段的占位值 */
-const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
+
 /**
- * 临时验证方案：直接把画布内容整个存进 localStorage。
- * 这不是最终方案——正式的持久化应该是站点所有者在编辑模式下导出 JSON，
- * 手动提交回仓库的 content.json（见 CLAUDE.md）。这里只是为了在这一步
- * 快速验证"保存后刷新页面，内容能恢复"这条链路，不代表最终数据流向。
+ * 持久化过渡方案：按模块 id 存进 localStorage，只影响当前访客的浏览器，
+ * 不影响仓库内容——这符合 CLAUDE.md 里"访客拖拽调整保存在 localStorage"
+ * 的设定。但这不是站点所有者编辑内容的正式持久化方案：正式方案应该是
+ * 编辑模式下把结果导出 JSON，手动写回 config/content.json（或
+ * profile.json）对应条目的 canvasElements 字段，再提交仓库——这条链路
+ * 本轮还没有实现，留给下一轮（见 TEMPLATE_SYSTEM_SUMMARY.md）。
  */
-const STORAGE_KEY = 'canvas-module-prototype-elements'
-
-type ElementType = 'text' | 'image'
-
-interface CanvasElement {
-  id: string
-  type: ElementType
-  x: number
-  y: number
-  width: number
-  height: number
-  rotation: number
-  content: string
-  /** 层级顺序，数值越大越靠上层；渲染时按此字段从小到大排序 */
-  zIndex: number
-  /** 仅 text 类型使用；image 上此字段无意义 */
-  fontSize?: number
-  /** 仅 image 类型使用；缩放时是否强制保持宽高比。text 不提供这个选项 */
-  lockAspectRatio?: boolean
+function storageKey(moduleId: string): string {
+  return `canvas-module:${moduleId}`
 }
 
-const initialElements: CanvasElement[] = [
-  {
-    id: 'text-1',
-    type: 'text',
-    x: 40,
-    y: 40,
-    width: 160,
-    height: 50,
-    rotation: 0,
-    content: '种草机',
-    zIndex: 1,
-    fontSize: 20,
-  },
-  {
-    id: 'image-1',
-    type: 'image',
-    x: 240,
-    y: 120,
-    width: 140,
-    height: 100,
-    rotation: 0,
-    content: PLACEHOLDER_IMAGE_CONTENT,
-    zIndex: 2,
-    lockAspectRatio: true,
-  },
-]
-
-/** 从 localStorage 恢复上次保存的画布内容；读不到或格式不对就回退到硬编码 demo 数据 */
-function loadPersistedElements(): CanvasElement[] {
+/** 从 localStorage 读取某个模块之前保存过的画布内容；读不到或格式不对返回 null */
+function loadFromLocalStorage(moduleId: string): CanvasElement[] | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return initialElements
+    const raw = localStorage.getItem(storageKey(moduleId))
+    if (!raw) return null
     const parsed = JSON.parse(raw)
     const isValid =
       Array.isArray(parsed) &&
@@ -86,14 +55,40 @@ function loadPersistedElements(): CanvasElement[] {
           typeof el.id === 'string' &&
           (el.type === 'text' || el.type === 'image'),
       )
-    return isValid ? parsed : initialElements
+    return isValid ? parsed : null
   } catch {
-    return initialElements
+    return null
   }
 }
 
-export default function CanvasModule() {
-  const [elements, setElements] = useState<CanvasElement[]>(loadPersistedElements)
+/**
+ * 决定初始画布元素来自哪里，优先级从高到低：
+ *   1. 当前浏览器 localStorage 里该模块的本地编辑记录（访客本地体验，不影响仓库）
+ *   2. seed.canvasElements（config/*.json 里已保存的内容，若非 null）
+ *   3. 按 contentKind 生成的官方模板（该内容第一次出现、从未被保存过）
+ */
+function loadInitialElements(
+  moduleId: string,
+  contentKind: ContentKind,
+  seed: ContentSeed,
+): CanvasElement[] {
+  const stored = loadFromLocalStorage(moduleId)
+  if (stored) return stored
+  if (seed.canvasElements) return seed.canvasElements
+  return buildTemplate(contentKind, seed)
+}
+
+interface CanvasModuleProps {
+  /** 全局唯一的模块实例 id（对应 config/layout.json 里的 moduleId），用作 localStorage key */
+  moduleId: string
+  contentKind: ContentKind
+  seed: ContentSeed
+}
+
+export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModuleProps) {
+  const [elements, setElements] = useState<CanvasElement[]>(() =>
+    loadInitialElements(moduleId, contentKind, seed),
+  )
   const [selectedId, setSelectedId] = useState<string | null>(null)
   /** 当前正在编辑内容/字号的文字元素 id；非空时该元素改用 HTML 覆盖层渲染 */
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -206,15 +201,17 @@ export default function CanvasModule() {
 
   const handleSave = () => {
     const json = JSON.stringify(elements, null, 2)
-    console.log('[CanvasModule] 导出 JSON:', json)
-    // 临时验证方案：同步写一份到 localStorage，让"刷新后内容能恢复"这条链路跑通。
-    // 真正的持久化仍然是站点所有者手动导出上面这份 JSON、提交进仓库的 content.json。
+    // 过渡方案：真正的持久化应该是把这份 JSON 写回 config/content.json
+    // （或 profile.json）对应条目的 canvasElements 字段，再提交仓库——
+    // 这条"编辑 -> 导出 -> 手动提交"的正式流程本轮还没实现，见
+    // TEMPLATE_SYSTEM_SUMMARY.md。这里先打进控制台方便肉眼核对。
+    console.log(`[CanvasModule:${moduleId}] 导出 JSON（过渡方案）:`, json)
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(elements))
+      localStorage.setItem(storageKey(moduleId), JSON.stringify(elements))
     } catch (err) {
       // 图片会以 base64 存进 content，几张大图就可能超过 localStorage 的容量上限
       // （一般 5-10MB），这里只做原型验证，暂不处理超限后的降级方案
-      console.warn('[CanvasModule] 写入 localStorage 失败（可能超出容量上限）:', err)
+      console.warn(`[CanvasModule:${moduleId}] 写入 localStorage 失败（可能超出容量上限）:`, err)
     }
   }
 
@@ -260,7 +257,7 @@ export default function CanvasModule() {
   return (
     <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
       <div className="flex-none text-xs text-gray-500">
-        CanvasModule —— 拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
+        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
       </div>
       <div className="flex flex-none gap-2">
         <button

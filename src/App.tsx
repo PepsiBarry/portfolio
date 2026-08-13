@@ -3,14 +3,16 @@ import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import GridCanvasModule from './components/GridCanvasModule'
 import { MODULE_REGISTRY } from './moduleRegistry'
+import profileSeed from '../config/profile.json'
+import type { ProfileSeed } from './types'
 
 /**
- * 最小验证：把 CanvasModule 接入 react-grid-layout，验证它作为外层网格
- * 系统里的一种模块类型能被拖拽调整位置/大小，且内部编辑功能不受影响。
+ * 临时过渡态：CanvasModule 刚接入模板系统（src/templates.ts）时的最小验证，
+ * 先只装配 profile 这一个模块实例，确认"contentKind + seed -> 模板生成
+ * 初始画布元素"这条链路走得通。
  *
- * 这里只手写了一个网格项，不是真正的多模块编排/响应式布局系统——
- * 那部分（读取 config/layout.json、多种模块类型、断点响应）留给
- * 后续按 CLAUDE.md 的整体架构再做，不在这次验证范围内。
+ * 读取 config/layout.json、渲染全部模块实例（1 个人信息 + 4 项目 +
+ * 1 教育 + 1 实习）是下一步要做的事，届时这个文件会被整体替换。
  */
 const GRID_COLS = 12
 const ROW_HEIGHT = 40
@@ -20,7 +22,7 @@ const canvasConstraints = MODULE_REGISTRY['project-card-canvas']
 
 const layout = [
   {
-    i: 'canvas-module-1',
+    i: 'profile',
     x: 0,
     y: 0,
     w: canvasConstraints.defaultSize.w,
@@ -46,8 +48,13 @@ function App() {
         compactType={null}
         preventCollision
       >
-        <div key="canvas-module-1">
-          <GridCanvasModule />
+        <div key="profile">
+          <GridCanvasModule
+            moduleId="profile"
+            contentKind="profile"
+            seed={profileSeed as ProfileSeed}
+            label="个人信息"
+          />
         </div>
       </GridLayout>
     </div>

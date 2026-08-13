@@ -1,4 +1,5 @@
 import CanvasModule from './CanvasModule'
+import type { ContentKind, ContentSeed } from '../types'
 
 /**
  * react-grid-layout 网格项里承载 CanvasModule 的外壳。
@@ -18,14 +19,27 @@ import CanvasModule from './CanvasModule'
  * 不需要额外处理。缩放网格项时，CanvasModule 内部的 ResizeObserver 会
  * 测量到新的容器尺寸并同步调整 Konva Stage 的大小。
  */
-export default function GridCanvasModule() {
+interface GridCanvasModuleProps {
+  moduleId: string
+  contentKind: ContentKind
+  seed: ContentSeed
+  /** 拖拽手柄条上显示的模块标签，由调用方（App.tsx）根据内容类型/种子数据算好传入 */
+  label: string
+}
+
+export default function GridCanvasModule({
+  moduleId,
+  contentKind,
+  seed,
+  label,
+}: GridCanvasModuleProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
       <div className="grid-drag-handle flex-none cursor-move select-none border-b border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-500">
-        ⠿ 项目卡片（拖动此处移动模块，右下角拖拽调整大小）
+        ⠿ {label}
       </div>
       <div className="min-h-0 min-w-0 flex-1">
-        <CanvasModule />
+        <CanvasModule moduleId={moduleId} contentKind={contentKind} seed={seed} />
       </div>
     </div>
   )
