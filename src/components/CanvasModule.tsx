@@ -100,6 +100,19 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
   const [editingId, setEditingId] = useState<string | null>(null)
   const editOverlayRef = useRef<HTMLDivElement>(null)
 
+  // 点击"保存"后短暂反馈成功/失败，2 秒后自动回到默认态（UX_REVIEW.md F12）——
+  // 不动 handleSave 里原有的 console.log/localStorage 逻辑，只是叠加一层 UI 状态
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle')
+  const saveStatusTimeoutRef = useRef<number | undefined>(undefined)
+  const showSaveStatus = (status: 'saved' | 'error') => {
+    setSaveStatus(status)
+    window.clearTimeout(saveStatusTimeoutRef.current)
+    saveStatusTimeoutRef.current = window.setTimeout(() => setSaveStatus('idle'), 2000)
+  }
+  useEffect(() => {
+    return () => window.clearTimeout(saveStatusTimeoutRef.current)
+  }, [])
+
   // 画布区域的实际像素尺寸不是写死的，而是用 ResizeObserver 量出容器
   // 当前的真实大小。这样不管 CanvasModule 是独立使用还是被塞进
   // react-grid-layout 的网格项里，画布都会跟随它所在容器的尺寸变化——
@@ -217,10 +230,12 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
     console.log(`[CanvasModule:${moduleId}] 导出 JSON（过渡方案）:`, json)
     try {
       localStorage.setItem(storageKey(moduleId), JSON.stringify(elements))
+      showSaveStatus('saved')
     } catch (err) {
       // 图片会以 base64 存进 content，几张大图就可能超过 localStorage 的容量上限
       // （一般 5-10MB），这里只做原型验证，暂不处理超限后的降级方案
       console.warn(`[CanvasModule:${moduleId}] 写入 localStorage 失败（可能超出容量上限）:`, err)
+      showSaveStatus('error')
     }
   }
 
@@ -283,7 +298,7 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
   return (
     <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
       <div className="flex-none text-xs text-gray-500">
-        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，然后点击"保存"查看控制台输出
+        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
       </div>
       <div className="flex flex-none gap-2">
         <button
@@ -425,9 +440,15 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
       <button
         type="button"
         onClick={handleSave}
-        className="flex-none rounded bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700"
+        className={`flex-none rounded px-3 py-1.5 text-xs text-white ${
+          saveStatus === 'saved'
+            ? 'bg-green-600'
+            : saveStatus === 'error'
+              ? 'bg-red-600'
+              : 'bg-blue-600 hover:bg-blue-700'
+        }`}
       >
-        保存
+        {saveStatus === 'saved' ? '已保存 ✓' : saveStatus === 'error' ? '保存失败' : '保存'}
       </button>
     </div>
   )
