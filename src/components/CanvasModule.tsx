@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Stage, Layer, Rect, Text, Image as KonvaImage, Transformer } from 'react-konva'
+import { Stage, Layer, Line, Rect, Text, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { buildTemplate } from '../templates'
+import { computeEdgeSpacing, computeSnap, type Box } from '../alignmentGuides'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
@@ -254,6 +255,23 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
   const editingElement = elements.find((el) => el.id === editingId) ?? null
   const selectedElement = elements.find((el) => el.id === selectedId) ?? null
 
+  // 对齐辅助线：拖拽/缩放期间，正在操作的元素当前包围盒（用于画间距提示线），
+  // 以及命中的对齐参考线位置（用于画贴齐提示线）。两者都只在交互进行中非空，
+  // 交互结束（onDragEnd/onTransformEnd）时清空。
+  const [activeBox, setActiveBox] = useState<Box | null>(null)
+  const [activeGuides, setActiveGuides] = useState<{
+    verticalGuides: number[]
+    horizontalGuides: number[]
+  }>({ verticalGuides: [], horizontalGuides: [] })
+
+  const handleInteractionUpdate = (
+    box: Box | null,
+    guides: { verticalGuides: number[]; horizontalGuides: number[] } | null,
+  ) => {
+    setActiveBox(box)
+    setActiveGuides(guides ?? { verticalGuides: [], horizontalGuides: [] })
+  }
+
   return (
     <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
       <div className="flex-none text-xs text-gray-500">
@@ -316,6 +334,8 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
                   <EditableText
                     key={el.id}
                     element={el}
+                    elements={elements}
+                    stageSize={stageSize}
                     isSelected={el.id === selectedId}
                     isEditing={el.id === editingId}
                     onSelect={() => handleSelect(el.id)}
@@ -324,18 +344,27 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
                       setEditingId(el.id)
                     }}
                     onChange={(patch) => handleChange(el.id, patch)}
+                    onInteractionUpdate={handleInteractionUpdate}
                   />
                 ) : (
                   <EditableImage
                     key={el.id}
                     element={el}
+                    elements={elements}
+                    stageSize={stageSize}
                     isSelected={el.id === selectedId}
                     onSelect={() => handleSelect(el.id)}
                     onRequestImagePick={() => requestImagePick(el.id)}
                     onChange={(patch) => handleChange(el.id, patch)}
+                    onInteractionUpdate={handleInteractionUpdate}
                   />
                 ),
               )}
+          </Layer>
+          {/* 对齐辅助线/间距提示线独立一层，画在所有元素之上；listening=false
+              让这一层不参与命中测试，不会挡住底下元素的点击/拖拽 */}
+          <Layer listening={false}>
+            <GuideOverlay box={activeBox} guides={activeGuides} stageSize={stageSize} />
           </Layer>
         </Stage>
         {editingElement && (
@@ -398,9 +427,17 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
 
 interface EditableElementProps {
   element: CanvasElement
+  /** 全部元素（含自身），供对齐辅助线计算目标线时使用 */
+  elements: CanvasElement[]
+  stageSize: { width: number; height: number }
   isSelected: boolean
   onSelect: () => void
   onChange: (patch: Partial<CanvasElement>) => void
+  /** 拖拽/缩放过程中实时上报当前包围盒 + 命中的参考线；交互结束时传 (null, null) 清空 */
+  onInteractionUpdate: (
+    box: Box | null,
+    guides: { verticalGuides: number[]; horizontalGuides: number[] } | null,
+  ) => void
 }
 
 interface EditableTextProps extends EditableElementProps {
@@ -434,11 +471,14 @@ function useTransformable(
 
 function EditableText({
   element,
+  elements,
+  stageSize,
   isSelected,
   isEditing,
   onSelect,
   onStartEdit,
   onChange,
+  onInteractionUpdate,
 }: EditableTextProps) {
   const shapeRef = useRef<Konva.Text>(null)
   const trRef = useRef<Konva.Transformer>(null)
@@ -464,8 +504,20 @@ function EditableText({
         onTap={onSelect}
         onDblClick={onStartEdit}
         onDblTap={onStartEdit}
+        onDragMove={(e) => {
+          const node = e.target
+          const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
+          const snap = computeSnap(element.id, box, elements, stageSize)
+          node.x(snap.x)
+          node.y(snap.y)
+          onInteractionUpdate(
+            { x: snap.x, y: snap.y, width: element.width, height: element.height },
+            { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
+          )
+        }}
         onDragEnd={(e) => {
           onChange({ x: e.target.x(), y: e.target.y() })
+          onInteractionUpdate(null, null)
         }}
         onTransformEnd={() => {
           const node = shapeRef.current
@@ -482,6 +534,7 @@ function EditableText({
             height: Math.max(20, node.height() * scaleY),
             rotation: node.rotation(),
           })
+          onInteractionUpdate(null, null)
         }}
       />
       {isSelected && (
@@ -493,6 +546,13 @@ function EditableText({
           keepRatio={false}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
+            // 缩放只显示参考线，不强制吸附几何形状（原因见 alignmentGuides.ts 顶部注释）
+            const box = { x: newBox.x, y: newBox.y, width: newBox.width, height: newBox.height }
+            const snap = computeSnap(element.id, box, elements, stageSize)
+            onInteractionUpdate(box, {
+              verticalGuides: snap.verticalGuides,
+              horizontalGuides: snap.horizontalGuides,
+            })
             return newBox
           }}
         />
@@ -503,10 +563,13 @@ function EditableText({
 
 function EditableImage({
   element,
+  elements,
+  stageSize,
   isSelected,
   onSelect,
   onRequestImagePick,
   onChange,
+  onInteractionUpdate,
 }: EditableImageProps) {
   const shapeRef = useRef<Konva.Rect | Konva.Image>(null)
   const trRef = useRef<Konva.Transformer>(null)
@@ -548,8 +611,20 @@ function EditableImage({
     onTap: handleClick,
     onDblClick: onRequestImagePick,
     onDblTap: onRequestImagePick,
+    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
+      const node = e.target
+      const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
+      const snap = computeSnap(element.id, box, elements, stageSize)
+      node.x(snap.x)
+      node.y(snap.y)
+      onInteractionUpdate(
+        { x: snap.x, y: snap.y, width: element.width, height: element.height },
+        { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
+      )
+    },
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
       onChange({ x: e.target.x(), y: e.target.y() })
+      onInteractionUpdate(null, null)
     },
     onTransformEnd: () => {
       const node = shapeRef.current
@@ -565,6 +640,7 @@ function EditableImage({
         height: Math.max(20, node.height() * scaleY),
         rotation: node.rotation(),
       })
+      onInteractionUpdate(null, null)
     },
   }
 
@@ -588,10 +664,93 @@ function EditableImage({
           keepRatio={element.lockAspectRatio ?? true}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
+            // 缩放只显示参考线，不强制吸附几何形状（原因见 alignmentGuides.ts 顶部注释）
+            const box = { x: newBox.x, y: newBox.y, width: newBox.width, height: newBox.height }
+            const snap = computeSnap(element.id, box, elements, stageSize)
+            onInteractionUpdate(box, {
+              verticalGuides: snap.verticalGuides,
+              horizontalGuides: snap.horizontalGuides,
+            })
             return newBox
           }}
         />
       )}
+    </>
+  )
+}
+
+/**
+ * 对齐辅助线的可视化层：红色虚线是对齐参考线（与画布边缘/中线或其他元素
+ * 边缘/中心贴齐时出现），橙色虚线+数字是当前元素到画布四边的间距提示，
+ * 拖拽/缩放期间始终展示（与是否贴齐无关）。
+ */
+function GuideOverlay({
+  box,
+  guides,
+  stageSize,
+}: {
+  box: Box | null
+  guides: { verticalGuides: number[]; horizontalGuides: number[] }
+  stageSize: { width: number; height: number }
+}) {
+  if (!box) return null
+
+  const spacing = computeEdgeSpacing(box, stageSize)
+  const midX = box.x + box.width / 2
+  const midY = box.y + box.height / 2
+
+  return (
+    <>
+      {/* 间距提示线：元素到画布四边 */}
+      <Line points={[0, midY, box.x, midY]} stroke="#f97316" strokeWidth={1} dash={[3, 3]} />
+      <Text
+        x={Math.max(2, box.x / 2 - 12)}
+        y={midY - 14}
+        text={`${Math.round(spacing.left)}`}
+        fontSize={10}
+        fill="#f97316"
+      />
+      <Line
+        points={[box.x + box.width, midY, stageSize.width, midY]}
+        stroke="#f97316"
+        strokeWidth={1}
+        dash={[3, 3]}
+      />
+      <Text
+        x={box.x + box.width + Math.max(2, spacing.right / 2 - 12)}
+        y={midY - 14}
+        text={`${Math.round(spacing.right)}`}
+        fontSize={10}
+        fill="#f97316"
+      />
+      <Line points={[midX, 0, midX, box.y]} stroke="#f97316" strokeWidth={1} dash={[3, 3]} />
+      <Text
+        x={midX + 4}
+        y={Math.max(2, box.y / 2 - 6)}
+        text={`${Math.round(spacing.top)}`}
+        fontSize={10}
+        fill="#f97316"
+      />
+      <Line
+        points={[midX, box.y + box.height, midX, stageSize.height]}
+        stroke="#f97316"
+        strokeWidth={1}
+        dash={[3, 3]}
+      />
+      <Text
+        x={midX + 4}
+        y={box.y + box.height + Math.max(2, spacing.bottom / 2 - 6)}
+        text={`${Math.round(spacing.bottom)}`}
+        fontSize={10}
+        fill="#f97316"
+      />
+      {/* 对齐参考线：命中画布中线/边缘或其他元素边缘/中心时出现 */}
+      {guides.verticalGuides.map((x, i) => (
+        <Line key={`v-${i}`} points={[x, 0, x, stageSize.height]} stroke="#ef4444" strokeWidth={1} dash={[4, 4]} />
+      ))}
+      {guides.horizontalGuides.map((y, i) => (
+        <Line key={`h-${i}`} points={[0, y, stageSize.width, y]} stroke="#ef4444" strokeWidth={1} dash={[4, 4]} />
+      ))}
     </>
   )
 }
