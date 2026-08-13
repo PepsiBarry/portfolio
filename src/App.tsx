@@ -3,44 +3,95 @@ import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import GridCanvasModule from './components/GridCanvasModule'
 import { MODULE_REGISTRY } from './moduleRegistry'
-import profileSeed from '../config/profile.json'
-import type { ProfileSeed } from './types'
+import profileSeedJson from '../config/profile.json'
+import contentJson from '../config/content.json'
+import layoutJson from '../config/layout.json'
+import type { ContentItemSeed, ContentKind, ContentSeed, ProfileSeed } from './types'
 
 /**
- * 临时过渡态：CanvasModule 刚接入模板系统（src/templates.ts）时的最小验证，
- * 先只装配 profile 这一个模块实例，确认"contentKind + seed -> 模板生成
- * 初始画布元素"这条链路走得通。
+ * 按 config/layout.json 渲染全部模块实例：1 个人信息 + 4 项目 + 1 教育 +
+ * 1 实习，全部是同一种 CanvasModule（自由画布模块），只是 contentKind
+ * + seed 不同。moduleId/位置/尺寸都读自 layout.json，不在这里手写第二份。
  *
- * 读取 config/layout.json、渲染全部模块实例（1 个人信息 + 4 项目 +
- * 1 教育 + 1 实习）是下一步要做的事，届时这个文件会被整体替换。
+ * 还没做的事（见 TEMPLATE_SYSTEM_SUMMARY.md）：
+ *   - ResponsiveGridLayout / 响应式断点，这里仍是固定宽度的最小验证
+ *   - "编辑 -> 导出 -> 手动提交仓库" 的正式持久化流程
  */
 const GRID_COLS = 12
 const ROW_HEIGHT = 40
 const GRID_WIDTH = 960
 
+interface LayoutModuleConfig {
+  moduleId: string
+  contentKind: ContentKind
+  refId: string | null
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+const profileSeed = profileSeedJson as ProfileSeed
+const content = contentJson as {
+  projects: ContentItemSeed[]
+  education: ContentItemSeed[]
+  experience: ContentItemSeed[]
+}
+const layoutConfig = layoutJson as { modules: LayoutModuleConfig[] }
+
 const canvasConstraints = MODULE_REGISTRY['free-canvas']
 
-const layout = [
-  {
-    i: 'profile',
-    x: 0,
-    y: 0,
-    w: canvasConstraints.defaultSize.w,
-    h: canvasConstraints.defaultSize.h,
-    minW: canvasConstraints.minW,
-    maxW: canvasConstraints.maxW,
-    minH: canvasConstraints.minH,
-    maxH: canvasConstraints.maxH,
-  },
-]
+/** project/education/experience 三个数组按 refId 查找种子数据；profile 没有 refId，直接用单例 */
+function resolveSeed(mod: LayoutModuleConfig): ContentSeed {
+  if (mod.contentKind === 'profile') return profileSeed
+  const list =
+    mod.contentKind === 'project'
+      ? content.projects
+      : mod.contentKind === 'education'
+        ? content.education
+        : content.experience
+  const found = list.find((item) => item.id === mod.refId)
+  if (!found) {
+    throw new Error(
+      `config/layout.json 中 moduleId="${mod.moduleId}" 的 refId="${mod.refId}" 在 content.json 里找不到对应条目`,
+    )
+  }
+  return found
+}
+
+/** 拖拽手柄条上显示的标签：profile 固定文案，其余取种子数据的 title 拼上内容类型前缀 */
+function labelFor(mod: LayoutModuleConfig, seed: ContentSeed): string {
+  switch (mod.contentKind) {
+    case 'profile':
+      return '个人信息'
+    case 'project':
+      return `项目：${(seed as ContentItemSeed).title}`
+    case 'education':
+      return `教育经历：${(seed as ContentItemSeed).title}`
+    case 'experience':
+      return `实习经历：${(seed as ContentItemSeed).title}`
+  }
+}
+
+const rglLayout = layoutConfig.modules.map((mod) => ({
+  i: mod.moduleId,
+  x: mod.x,
+  y: mod.y,
+  w: mod.w,
+  h: mod.h,
+  minW: canvasConstraints.minW,
+  maxW: canvasConstraints.maxW,
+  minH: canvasConstraints.minH,
+  maxH: canvasConstraints.maxH,
+}))
 
 function App() {
   return (
     <div className="flex min-h-screen flex-col items-center gap-6 py-10">
-      <h1 className="text-2xl font-bold">Hello, 赵柏闻</h1>
+      <h1 className="text-2xl font-bold">{profileSeed.name} 的作品集</h1>
       <GridLayout
         className="border border-dashed border-gray-300"
-        layout={layout}
+        layout={rglLayout}
         cols={GRID_COLS}
         rowHeight={ROW_HEIGHT}
         width={GRID_WIDTH}
@@ -48,14 +99,19 @@ function App() {
         compactType={null}
         preventCollision
       >
-        <div key="profile">
-          <GridCanvasModule
-            moduleId="profile"
-            contentKind="profile"
-            seed={profileSeed as ProfileSeed}
-            label="个人信息"
-          />
-        </div>
+        {layoutConfig.modules.map((mod) => {
+          const seed = resolveSeed(mod)
+          return (
+            <div key={mod.moduleId}>
+              <GridCanvasModule
+                moduleId={mod.moduleId}
+                contentKind={mod.contentKind}
+                seed={seed}
+                label={labelFor(mod, seed)}
+              />
+            </div>
+          )
+        })}
       </GridLayout>
     </div>
   )
