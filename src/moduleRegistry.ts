@@ -28,7 +28,9 @@ export const MODULE_REGISTRY = {
     maxW: 12,
     minH: 3,
     maxH: 10,
-    defaultSize: { w: 6, h: 6 },
+    // h:9 才能让实际可视画布高度覆盖 src/templates.ts 的设计画布高度
+    // （UX_REVIEW.md F8），config/layout.json 里的模块也都用的这个值
+    defaultSize: { w: 6, h: 9 },
   },
 } as const satisfies Record<string, ModuleSizeConstraints>
 

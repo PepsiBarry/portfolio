@@ -26,9 +26,14 @@ import {
  *   - 不考虑真正的整体页面布局响应式断点
  */
 
-/** 独立使用（不传 width/height）时的默认画布尺寸 */
-const DEFAULT_STAGE_WIDTH = 480
-const DEFAULT_STAGE_HEIGHT = 320
+/**
+ * 独立使用（不传 width/height）、或 ResizeObserver 还没测出真实容器尺寸前
+ * 第一帧兜底用的默认画布尺寸。跟 src/templates.ts 的 CANVAS_DESIGN_WIDTH/
+ * CANVAS_DESIGN_HEIGHT 保持一致（同一个"模板设计基准画布"），避免这里的
+ * 兜底值和模板实际假设的画布尺寸对不上（UX_REVIEW.md F8）。
+ */
+const DEFAULT_STAGE_WIDTH = 440
+const DEFAULT_STAGE_HEIGHT = 260
 
 /**
  * 持久化过渡方案：按模块 id 存进 localStorage，只影响当前访客的浏览器，
