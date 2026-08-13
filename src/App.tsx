@@ -4,11 +4,19 @@ import type { Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import GridCanvasModule from './components/GridCanvasModule'
+import BackgroundPicker from './components/BackgroundPicker'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
 import layoutJson from '../config/layout.json'
-import type { CanvasElement, ContentItemSeed, ContentKind, ContentSeed, ProfileSeed } from './types'
+import type {
+  CanvasElement,
+  ContentItemSeed,
+  ContentKind,
+  ContentSeed,
+  ProfileBackground,
+  ProfileSeed,
+} from './types'
 
 /**
  * 按 config/layout.json 渲染全部模块实例：1 个人信息 + 4 项目 + 1 教育 +
@@ -132,6 +140,25 @@ function toRglLayout(modules: LayoutModuleConfig[]) {
   }))
 }
 
+/**
+ * profileData.background 转成页面最外层容器要用的内联样式。
+ * type=color：直接设 background-color；
+ * type=image：cover 铺满 + 居中 + 不重复平铺。
+ * value 为空字符串（比如还没选过背景图就切到 image 类型，理论上不会
+ * 发生，但防御一下）时回退成白色，不留下一片没有背景色/背景图的区域。
+ */
+function backgroundStyle(background: ProfileBackground): React.CSSProperties {
+  if (background.type === 'image' && background.value) {
+    return {
+      backgroundImage: `url(${background.value})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
+    }
+  }
+  return { backgroundColor: background.value || '#ffffff' }
+}
+
 /** 触发浏览器下载一个 JSON 文件；用 Blob + 临时 <a download> 实现，不依赖任何第三方库 */
 function downloadJsonFile(filename: string, data: unknown) {
   const json = JSON.stringify(data, null, 2)
@@ -150,9 +177,15 @@ function App() {
   // URL 的 search 部分在这个页面的生命周期里不会变（没有客户端路由），
   // 用 useState 的惰性初始化算一次就够，不需要监听 popstate
   const [isEditMode] = useState(getIsEditMode)
-  const [profileData, setProfileData] = useState<ProfileSeed>(() => profileSeedJson as ProfileSeed)
+  const [profileData, setProfileData] = useState<ProfileSeed>(() => {
+    const seed = profileSeedJson as ProfileSeed
+    // background 字段是这轮新加的；旧的 profile.json（比如别人早先 fork 时还没有
+    // 这个字段）加载进来会是 undefined，这里兜底成默认白色，避免直接崩掉
+    return { ...seed, background: seed.background ?? { type: 'color', value: '#ffffff' } }
+  })
   const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
+  const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
 
   /** 某个模块点击"保存"时调用：把它最新的 canvasElements 写回 profileData 或 contentData 对应条目 */
   const handleModuleSave = (mod: LayoutModuleConfig, elements: CanvasElement[]) => {
@@ -189,19 +222,44 @@ function App() {
     downloadJsonFile('layout.json', { modules: layoutModules })
   }
 
+  /** "更换背景"面板选好颜色/图片时调用：直接写进 profileData，页面背景立即生效，
+   *  之后点"导出配置"会带上这次的选择，不需要单独一个"保存"步骤 */
+  const handleBackgroundChange = (background: ProfileBackground) => {
+    setProfileData((prev) => ({ ...prev, background }))
+  }
+
   return (
-    <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10">
+    // 页面最外层容器——包裹所有网格模块的那一层，读 profileData.background 设置背景样式
+    <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10" style={backgroundStyle(profileData.background)}>
       <div className="flex w-full max-w-[960px] items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{profileData.name} 的作品集</h1>
         {isEditMode && (
-          <button
-            type="button"
-            onClick={handleExportConfig}
-            className="flex-none rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-            title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
-          >
-            ⬇ 导出配置
-          </button>
+          <div className="flex flex-none items-center gap-2">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowBackgroundPicker((prev) => !prev)}
+                className="rounded border border-gray-400 bg-white px-3 py-2 text-sm hover:bg-gray-100"
+              >
+                🎨 更换背景
+              </button>
+              {showBackgroundPicker && (
+                <BackgroundPicker
+                  background={profileData.background}
+                  onChange={handleBackgroundChange}
+                  onClose={() => setShowBackgroundPicker(false)}
+                />
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleExportConfig}
+              className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
+            >
+              ⬇ 导出配置
+            </button>
+          </div>
         )}
       </div>
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。

@@ -34,6 +34,19 @@ export const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 /** 内容类型：决定用哪份官方模板生成默认画布元素 */
 export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
 
+/**
+ * 网站背景：纯色或静态图片两种，本轮明确不做的范围边界——不支持视频/
+ * 动画这类"动态背景"，那是后续独立需求。
+ * type 为 "color" 时 value 是十六进制颜色值（比如 "#f5f5f5"）；
+ * type 为 "image" 时 value 是图片的 base64 data URL（写入前已经过
+ * src/imageProcessing.ts 的大小校验 + 等比缩放，跟画布图片元素共用
+ * 同一份压缩逻辑）。
+ */
+export interface ProfileBackground {
+  type: 'color' | 'image'
+  value: string
+}
+
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {
   name: string
@@ -46,6 +59,7 @@ export interface ProfileSeed {
     github: string
     linkedin: string
   }
+  background: ProfileBackground
   /** 首次创建（未保存过）时为 null，此时由模板生成初始画布元素 */
   canvasElements: CanvasElement[] | null
 }

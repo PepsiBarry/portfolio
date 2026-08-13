@@ -9,5 +9,9 @@
     "github": "",
     "linkedin": ""
   },
+  "background": {
+    "type": "color",
+    "value": "#f5f5f5"
+  },
   "canvasElements": null
 }
