@@ -3,6 +3,7 @@ import { Stage, Layer, Line, Rect, Text, Image as KonvaImage, Transformer } from
 import type Konva from 'konva'
 import { buildTemplate } from '../templates'
 import { computeEdgeSpacing, computeSnap, type Box } from '../alignmentGuides'
+import { processImageFile } from '../imageProcessing'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
@@ -232,13 +233,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     const targetId = pendingImageTargetId.current
     e.target.value = '' // 允许连续两次选择同一个文件都能触发 onChange
     if (!file || !targetId) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        handleChange(targetId, { content: reader.result })
-      }
-    }
-    reader.readAsDataURL(file)
+    // processImageFile 负责校验大小（超过 2MB 弹提示）、等比缩放到最长边
+    // 不超过 1200px、转 base64——图片体积控制，见 src/imageProcessing.ts
+    processImageFile(file)
+      .then((dataUrl) => handleChange(targetId, { content: dataUrl }))
+      .catch((err) => {
+        console.warn('[CanvasModule] 图片处理失败:', err)
+        window.alert('图片处理失败，请换一张图片试试。')
+      })
   }
 
   // 编辑态下，点击覆盖层以外的任何地方都视为"点击空白处退出并保存"。
