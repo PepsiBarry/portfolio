@@ -185,6 +185,9 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
       const activeTag = document.activeElement?.tagName
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
       e.preventDefault()
+      // 删除是不可逆操作（没有撤销栈），用浏览器原生 confirm 挡一下误删
+      // （UX_REVIEW.md F4）——不用自定义弹窗，够用且不增加额外的 UI 状态
+      if (!window.confirm('确定要删除这个元素吗？此操作无法撤销。')) return
       setElements((prev) => prev.filter((el) => el.id !== selectedId))
       setSelectedId(null)
     }
