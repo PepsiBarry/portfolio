@@ -576,9 +576,15 @@ function EditableImage({
   const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null)
   const hasRealImage = element.content !== PLACEHOLDER_IMAGE_CONTENT
 
-  // extraDeps 里带上 hasRealImage：占位矩形和真实图片是两个不同的 Konva 节点，
-  // 图片刚加载完成时（isSelected 没变化）也要强制重新把 Transformer 绑到新节点上
-  useTransformable(isSelected, shapeRef, trRef, [hasRealImage])
+  // extraDeps 必须跟着 loadedImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
+  // hasRealImage 在 element.content 一变成真实图片时就同步变 true，但那一刻
+  // <Rect> -> <Image> 的节点类型切换还没发生——切换要等 img.onload 异步完成、
+  // loadedImage 变成非 null 才真正触发。如果这里跟着 hasRealImage，等真正切换
+  // 节点类型那一次渲染，hasRealImage 早已经是 true、值没有变化，effect 依赖
+  // 数组不变，React 就不会重新执行，Transformer 会一直绑定在已经被卸载/销毁的
+  // 旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另一层"这个 bug
+  // 的根因。loadedImage !== null 才是跟 Rect/Image 切换时机严格同步的信号。
+  useTransformable(isSelected, shapeRef, trRef, [loadedImage !== null])
 
   useEffect(() => {
     if (!hasRealImage) {
