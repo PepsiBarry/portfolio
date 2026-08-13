@@ -155,9 +155,15 @@ interface CanvasModuleProps {
   seed: ContentSeed
   /** 点击"保存"时把当前 elements 上报给上层，写进 App.tsx 内存里的 profileData/contentData */
   onSave: (elements: CanvasElement[]) => void
+  /**
+   * 是否处于站主编辑模式（由 App.tsx 按 URL 参数 ?edit=1 判定，见其顶部注释）。
+   * false 时是访客浏览模式：隐藏工具栏/保存/Delete 删除/Transformer 选中框，
+   * 画布元素也不可拖拽/缩放/编辑，只展示内容本身。
+   */
+  isEditMode: boolean
 }
 
-export default function CanvasModule({ moduleId, contentKind, seed, onSave }: CanvasModuleProps) {
+export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode }: CanvasModuleProps) {
   const [elements, setElements] = useState<CanvasElement[]>(() =>
     loadInitialElements(moduleId, contentKind, seed),
   )
@@ -259,6 +265,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
   // 这两个键应该是正常的文本编辑操作，必须让它们直接跳过，不能被拦截去删元素。
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 访客浏览模式下不允许删除元素——整个交互面本来就不该让访客碰到，这里
+      // 再挡一道防线，即使有人手动往 URL 里拼快捷键也不会生效
+      if (!isEditMode) return
       if (!selectedId || editingId) return
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       const activeTag = document.activeElement?.tagName
@@ -272,7 +281,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, editingId])
+  }, [selectedId, editingId, isEditMode])
 
   /** 选中某个元素：置为当前选中项，并把它的 zIndex 置为最大值+1，实现"点哪个哪个置顶" */
   const handleSelect = (id: string) => {
@@ -367,39 +376,43 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
 
   return (
     <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
-      <div className="flex-none text-xs text-gray-500">
-        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
-      </div>
-      <div className="flex flex-none gap-2">
-        <button
-          type="button"
-          onClick={handleAddText}
-          className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
-        >
-          + 添加文字
-        </button>
-        <button
-          type="button"
-          onClick={handleAddImage}
-          className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
-        >
-          + 添加图片
-        </button>
-      </div>
-      {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西 */}
-      {selectedElement?.type === 'image' && (
-        <label className="flex flex-none items-center gap-1.5 text-xs text-gray-600">
-          <input
-            type="checkbox"
-            checked={selectedElement.lockAspectRatio ?? true}
-            onChange={(e) =>
-              handleChange(selectedElement.id, {
-                lockAspectRatio: e.target.checked,
-              })
-            }
-          />
-          锁定比例（缩放图片时保持宽高比）
-        </label>
+      {isEditMode && (
+        <>
+          <div className="flex-none text-xs text-gray-500">
+            拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
+          </div>
+          <div className="flex flex-none gap-2">
+            <button
+              type="button"
+              onClick={handleAddText}
+              className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+            >
+              + 添加文字
+            </button>
+            <button
+              type="button"
+              onClick={handleAddImage}
+              className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+            >
+              + 添加图片
+            </button>
+          </div>
+          {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西 */}
+          {selectedElement?.type === 'image' && (
+            <label className="flex flex-none items-center gap-1.5 text-xs text-gray-600">
+              <input
+                type="checkbox"
+                checked={selectedElement.lockAspectRatio ?? true}
+                onChange={(e) =>
+                  handleChange(selectedElement.id, {
+                    lockAspectRatio: e.target.checked,
+                  })
+                }
+              />
+              锁定比例（缩放图片时保持宽高比）
+            </label>
+          )}
+        </>
       )}
       {/*
         flex-1 min-h-0 min-w-0：在 flex 列容器里让画布区域撑满除工具栏/按钮之外的
@@ -431,6 +444,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
                     stageSize={stageSize}
                     isSelected={el.id === selectedId}
                     isEditing={el.id === editingId}
+                    isEditMode={isEditMode}
                     onSelect={() => handleSelect(el.id)}
                     onStartEdit={() => {
                       handleSelect(el.id)
@@ -446,6 +460,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
                     elements={elements}
                     stageSize={stageSize}
                     isSelected={el.id === selectedId}
+                    isEditMode={isEditMode}
                     onSelect={() => handleSelect(el.id)}
                     onRequestImagePick={() => requestImagePick(el.id)}
                     onChange={(patch) => handleChange(el.id, patch)}
@@ -499,27 +514,31 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave }: Ca
           </div>
         )}
       </div>
-      {/* 隐藏的原生文件选择框，供所有图片元素共用；触发对象由 pendingImageTargetId 记录 */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleFileSelected}
-        className="hidden"
-      />
-      <button
-        type="button"
-        onClick={handleSave}
-        className={`flex-none rounded px-3 py-1.5 text-xs text-white ${
-          saveStatus === 'saved'
-            ? 'bg-green-600'
-            : saveStatus === 'error'
-              ? 'bg-red-600'
-              : 'bg-blue-600 hover:bg-blue-700'
-        }`}
-      >
-        {saveStatus === 'saved' ? '已保存 ✓' : saveStatus === 'error' ? '保存失败' : '保存'}
-      </button>
+      {isEditMode && (
+        <>
+          {/* 隐藏的原生文件选择框，供所有图片元素共用；触发对象由 pendingImageTargetId 记录 */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={handleSave}
+            className={`flex-none rounded px-3 py-1.5 text-xs text-white ${
+              saveStatus === 'saved'
+                ? 'bg-green-600'
+                : saveStatus === 'error'
+                  ? 'bg-red-600'
+                  : 'bg-blue-600 hover:bg-blue-700'
+            }`}
+          >
+            {saveStatus === 'saved' ? '已保存 ✓' : saveStatus === 'error' ? '保存失败' : '保存'}
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -530,6 +549,8 @@ interface EditableElementProps {
   elements: CanvasElement[]
   stageSize: { width: number; height: number }
   isSelected: boolean
+  /** false 时（访客浏览模式）元素不可拖拽/缩放/编辑，也不显示 Transformer 选中框 */
+  isEditMode: boolean
   onSelect: () => void
   onChange: (patch: Partial<CanvasElement>) => void
   /** 拖拽/缩放过程中实时上报当前包围盒 + 命中的参考线；交互结束时传 (null, null) 清空 */
@@ -585,6 +606,7 @@ function EditableText({
   stageSize,
   isSelected,
   isEditing,
+  isEditMode,
   onSelect,
   onStartEdit,
   onChange,
@@ -592,7 +614,7 @@ function EditableText({
 }: EditableTextProps) {
   const shapeRef = useRef<Konva.Text>(null)
   const trRef = useRef<Konva.Transformer>(null)
-  useTransformable(isSelected && !isEditing, shapeRef, trRef)
+  useTransformable(isEditMode && isSelected && !isEditing, shapeRef, trRef)
 
   // 编辑中：Konva 节点连同它的 Transformer 一起隐藏，改由 HTML 覆盖层接管显示与交互
   if (isEditing) return null
@@ -609,47 +631,61 @@ function EditableText({
         rotation={element.rotation}
         fontSize={element.fontSize ?? 20}
         fill="#1f2937"
-        draggable
-        onClick={onSelect}
-        onTap={onSelect}
-        onDblClick={onStartEdit}
-        onDblTap={onStartEdit}
-        onMouseEnter={(e) => setStageCursor(e, 'move')}
-        onMouseLeave={(e) => setStageCursor(e, 'default')}
-        onDragMove={(e) => {
-          const node = e.target
-          const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
-          const snap = computeSnap(element.id, box, elements, stageSize)
-          node.x(snap.x)
-          node.y(snap.y)
-          onInteractionUpdate(
-            { x: snap.x, y: snap.y, width: element.width, height: element.height },
-            { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
-          )
-        }}
-        onDragEnd={(e) => {
-          onChange({ x: e.target.x(), y: e.target.y() })
-          onInteractionUpdate(null, null)
-        }}
-        onTransformEnd={() => {
-          const node = shapeRef.current
-          if (!node) return
-          const scaleX = node.scaleX()
-          const scaleY = node.scaleY()
-          // 把缩放折算回 width/height，并重置 scale，避免文字被拉伸变形
-          node.scaleX(1)
-          node.scaleY(1)
-          onChange({
-            x: node.x(),
-            y: node.y(),
-            width: Math.max(20, node.width() * scaleX),
-            height: Math.max(20, node.height() * scaleY),
-            rotation: node.rotation(),
-          })
-          onInteractionUpdate(null, null)
-        }}
+        // 访客浏览模式（isEditMode=false）下不可拖拽，也不响应点击/双击——
+        // 只展示内容本身，见 UX_REVIEW.md 之后新增的"站主编辑/访客浏览"分离需求
+        draggable={isEditMode}
+        onClick={isEditMode ? onSelect : undefined}
+        onTap={isEditMode ? onSelect : undefined}
+        onDblClick={isEditMode ? onStartEdit : undefined}
+        onDblTap={isEditMode ? onStartEdit : undefined}
+        onMouseEnter={isEditMode ? (e) => setStageCursor(e, 'move') : undefined}
+        onMouseLeave={isEditMode ? (e) => setStageCursor(e, 'default') : undefined}
+        onDragMove={
+          isEditMode
+            ? (e) => {
+                const node = e.target
+                const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
+                const snap = computeSnap(element.id, box, elements, stageSize)
+                node.x(snap.x)
+                node.y(snap.y)
+                onInteractionUpdate(
+                  { x: snap.x, y: snap.y, width: element.width, height: element.height },
+                  { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
+                )
+              }
+            : undefined
+        }
+        onDragEnd={
+          isEditMode
+            ? (e) => {
+                onChange({ x: e.target.x(), y: e.target.y() })
+                onInteractionUpdate(null, null)
+              }
+            : undefined
+        }
+        onTransformEnd={
+          isEditMode
+            ? () => {
+                const node = shapeRef.current
+                if (!node) return
+                const scaleX = node.scaleX()
+                const scaleY = node.scaleY()
+                // 把缩放折算回 width/height，并重置 scale，避免文字被拉伸变形
+                node.scaleX(1)
+                node.scaleY(1)
+                onChange({
+                  x: node.x(),
+                  y: node.y(),
+                  width: Math.max(20, node.width() * scaleX),
+                  height: Math.max(20, node.height() * scaleY),
+                  rotation: node.rotation(),
+                })
+                onInteractionUpdate(null, null)
+              }
+            : undefined
+        }
       />
-      {isSelected && (
+      {isEditMode && isSelected && (
         <Transformer
           ref={trRef}
           rotateEnabled={false}
@@ -678,6 +714,7 @@ function EditableImage({
   elements,
   stageSize,
   isSelected,
+  isEditMode,
   onSelect,
   onRequestImagePick,
   onChange,
@@ -696,7 +733,7 @@ function EditableImage({
   // 数组不变，React 就不会重新执行，Transformer 会一直绑定在已经被卸载/销毁的
   // 旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另一层"这个 bug
   // 的根因。loadedImage !== null 才是跟 Rect/Image 切换时机严格同步的信号。
-  useTransformable(isSelected, shapeRef, trRef, [loadedImage !== null])
+  useTransformable(isEditMode && isSelected, shapeRef, trRef, [loadedImage !== null])
 
   useEffect(() => {
     if (!hasRealImage) {
@@ -712,10 +749,17 @@ function EditableImage({
   }, [hasRealImage, element.content])
 
   const handleClick = () => {
+    // 访客浏览模式下点击图片不做任何事——不选中、更不弹文件选择框
+    if (!isEditMode) return
     onSelect()
     // 仅在还是占位色块时，点击才直接弹出文件选择；已经有真实图片后，
     // 单击只做选中，双击才重新换图——避免每次想选中/拖动图片都弹系统对话框
     if (!hasRealImage) onRequestImagePick()
+  }
+
+  const handleDblClick = () => {
+    if (!isEditMode) return
+    onRequestImagePick()
   }
 
   const commonProps = {
@@ -724,44 +768,55 @@ function EditableImage({
     width: element.width,
     height: element.height,
     rotation: element.rotation,
-    draggable: true,
+    // 访客浏览模式（isEditMode=false）下不可拖拽——只展示内容本身
+    draggable: isEditMode,
     onClick: handleClick,
     onTap: handleClick,
-    onDblClick: onRequestImagePick,
-    onDblTap: onRequestImagePick,
-    onMouseEnter: (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'move'),
-    onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'default'),
-    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
-      const node = e.target
-      const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
-      const snap = computeSnap(element.id, box, elements, stageSize)
-      node.x(snap.x)
-      node.y(snap.y)
-      onInteractionUpdate(
-        { x: snap.x, y: snap.y, width: element.width, height: element.height },
-        { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
-      )
-    },
-    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
-      onChange({ x: e.target.x(), y: e.target.y() })
-      onInteractionUpdate(null, null)
-    },
-    onTransformEnd: () => {
-      const node = shapeRef.current
-      if (!node) return
-      const scaleX = node.scaleX()
-      const scaleY = node.scaleY()
-      node.scaleX(1)
-      node.scaleY(1)
-      onChange({
-        x: node.x(),
-        y: node.y(),
-        width: Math.max(20, node.width() * scaleX),
-        height: Math.max(20, node.height() * scaleY),
-        rotation: node.rotation(),
-      })
-      onInteractionUpdate(null, null)
-    },
+    onDblClick: handleDblClick,
+    onDblTap: handleDblClick,
+    onMouseEnter: isEditMode
+      ? (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'move')
+      : undefined,
+    onMouseLeave: isEditMode
+      ? (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'default')
+      : undefined,
+    onDragMove: isEditMode
+      ? (e: Konva.KonvaEventObject<DragEvent>) => {
+          const node = e.target
+          const box = { x: node.x(), y: node.y(), width: element.width, height: element.height }
+          const snap = computeSnap(element.id, box, elements, stageSize)
+          node.x(snap.x)
+          node.y(snap.y)
+          onInteractionUpdate(
+            { x: snap.x, y: snap.y, width: element.width, height: element.height },
+            { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },
+          )
+        }
+      : undefined,
+    onDragEnd: isEditMode
+      ? (e: Konva.KonvaEventObject<DragEvent>) => {
+          onChange({ x: e.target.x(), y: e.target.y() })
+          onInteractionUpdate(null, null)
+        }
+      : undefined,
+    onTransformEnd: isEditMode
+      ? () => {
+          const node = shapeRef.current
+          if (!node) return
+          const scaleX = node.scaleX()
+          const scaleY = node.scaleY()
+          node.scaleX(1)
+          node.scaleY(1)
+          onChange({
+            x: node.x(),
+            y: node.y(),
+            width: Math.max(20, node.width() * scaleX),
+            height: Math.max(20, node.height() * scaleY),
+            rotation: node.rotation(),
+          })
+          onInteractionUpdate(null, null)
+        }
+      : undefined,
   }
 
   return (
@@ -777,7 +832,7 @@ function EditableImage({
           {...commonProps}
         />
       )}
-      {isSelected && (
+      {isEditMode && isSelected && (
         <Transformer
           ref={trRef}
           rotateEnabled={false}

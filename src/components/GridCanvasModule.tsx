@@ -27,6 +27,8 @@ interface GridCanvasModuleProps {
   label: string
   /** 点击"保存"时把当前画布内容上报给上层（App.tsx），供"导出配置"使用 */
   onSave: (elements: CanvasElement[]) => void
+  /** 站主编辑模式（?edit=1）还是访客浏览模式，透传给 CanvasModule，也控制这里拖拽手柄条自己的视觉提示 */
+  isEditMode: boolean
 }
 
 export default function GridCanvasModule({
@@ -35,14 +37,28 @@ export default function GridCanvasModule({
   seed,
   label,
   onSave,
+  isEditMode,
 }: GridCanvasModuleProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
-      <div className="grid-drag-handle flex-none cursor-move select-none border-b border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-500">
-        ⠿ {label}
+      {/* 访客浏览模式下这条手柄条不再是拖拽入口（外层 GridLayout 也已经
+          isDraggable={false}），去掉 ⠿ 图标和 cursor-move，避免视觉上暗示
+          "这个能拖"这个实际不存在的能力 */}
+      <div
+        className={`grid-drag-handle flex-none select-none border-b border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-500 ${
+          isEditMode ? 'cursor-move' : ''
+        }`}
+      >
+        {isEditMode ? `⠿ ${label}` : label}
       </div>
       <div className="min-h-0 min-w-0 flex-1">
-        <CanvasModule moduleId={moduleId} contentKind={contentKind} seed={seed} onSave={onSave} />
+        <CanvasModule
+          moduleId={moduleId}
+          contentKind={contentKind}
+          seed={seed}
+          onSave={onSave}
+          isEditMode={isEditMode}
+        />
       </div>
     </div>
   )

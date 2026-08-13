@@ -33,13 +33,26 @@ import type { CanvasElement, ContentItemSeed, ContentKind, ContentSeed, ProfileS
  * SESSION_SUMMARY.md 里"跟需求描述不完全一致的地方"一节，这是有意的
  * 简化决策，不是遗漏。
  *
+ * "站主编辑模式 / 访客浏览模式"分离：访问 `?edit=1` 时是编辑模式（完整
+ * 工具栏：拖拽网格模块、拖拽/添加/编辑画布元素、每个模块的"保存"、顶部
+ * "导出配置"）；不带这个参数时是访客浏览模式，网格本身（isDraggable/
+ * isResizable）和每个模块内部（CanvasModule 的 isEditMode prop）都会
+ * 锁定成只读展示，具体每一处怎么锁的见 CanvasModule.tsx 和
+ * GridCanvasModule.tsx 里的注释。
+ *
  * 还没做的事（见 TEMPLATE_SYSTEM_SUMMARY.md / SESSION_SUMMARY.md）：
  *   - 真正的响应式断点（窄屏下减少列数、模块纵向堆叠），这里只是用
  *     WidthProvider 让网格宽度不再写死、跟着视口收缩（UX_REVIEW.md F11），
  *     列数还是固定 12 列不变
- *   - 区分"访客浏览"和"站点所有者编辑"两种模式（URL 参数进入编辑模式）：
- *     现在编辑工具栏和"导出配置"按钮对所有访问者都可见，不是只有站主能看到
  */
+
+/** 站主编辑模式的判定：URL 带 ?edit=1。纯前端静态站点，没有登录态/权限
+ *  校验——这只是"把编辑工具栏从访客视图里藏起来"的展示层开关，不是真正
+ *  的访问控制（谁都可以自己在地址栏加上 ?edit=1），这点在 CLAUDE.md 里
+ *  也如实写了。 */
+function getIsEditMode(): boolean {
+  return new URLSearchParams(window.location.search).get('edit') === '1'
+}
 const GRID_COLS = 12
 const ROW_HEIGHT = 40
 /** 网格的宽度上限：宽屏下不会比这个更宽；窄屏下由 WidthProvider 量出容器
@@ -129,6 +142,9 @@ function downloadJsonFile(filename: string, data: unknown) {
 }
 
 function App() {
+  // URL 的 search 部分在这个页面的生命周期里不会变（没有客户端路由），
+  // 用 useState 的惰性初始化算一次就够，不需要监听 popstate
+  const [isEditMode] = useState(getIsEditMode)
   const [profileData, setProfileData] = useState<ProfileSeed>(() => profileSeedJson as ProfileSeed)
   const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
 
@@ -155,14 +171,16 @@ function App() {
     <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10">
       <div className="flex w-full max-w-[960px] items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{profileData.name} 的作品集</h1>
-        <button
-          type="button"
-          onClick={handleExportConfig}
-          className="flex-none rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-          title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
-        >
-          ⬇ 导出配置
-        </button>
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={handleExportConfig}
+            className="flex-none rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
+          >
+            ⬇ 导出配置
+          </button>
+        )}
       </div>
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。
           ResponsiveWidthGridLayout（WidthProvider 包过的 GridLayout）会量这个
@@ -177,6 +195,9 @@ function App() {
           draggableHandle=".grid-drag-handle"
           compactType={null}
           preventCollision
+          // 访客浏览模式下网格本身也锁定——不能拖动/缩放任何模块，只能看
+          isDraggable={isEditMode}
+          isResizable={isEditMode}
         >
           {layoutConfig.modules.map((mod) => {
             const seed = resolveSeed(mod, profileData, contentData)
@@ -188,6 +209,7 @@ function App() {
                   seed={seed}
                   label={labelFor(mod, seed)}
                   onSave={(elements) => handleModuleSave(mod, elements)}
+                  isEditMode={isEditMode}
                 />
               </div>
             )
