@@ -20,7 +20,14 @@ import {
  *   2. canvasElements 不为 null（config/*.json 里已经保存过编辑结果）时，
  *      直接加载已保存的内容，不再套用模板。
  *
- * 核心交互链路：拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 持久化
+ * 核心交互链路：拖拽移动 -> 拖拽缩放 -> 层级 -> 文字/图片编辑 -> 保存
+ *
+ * "保存"按钮做两件事（见 handleSave）：(a) 写一份到 localStorage，纯粹是
+ * 离线缓存/视觉反馈，避免误刷新页面丢刚编辑的内容；(b) 调用 onSave 把
+ * canvasElements 上报给 App.tsx，App.tsx 会写进内存里的 profileData/
+ * contentData，供页面顶部的"导出配置"按钮下载成 profile.json/content.json
+ * ——这才是 CLAUDE.md 描述的正式持久化链路里"编辑"这一步，见 App.tsx
+ * 顶部注释和 SESSION_SUMMARY.md。
  *
  * 范围限制（原型阶段，故意不做，见 CANVAS_ARCHITECTURE.md 第 5 节）：
  *   - 不考虑真正的整体页面布局响应式断点
@@ -36,12 +43,11 @@ const DEFAULT_STAGE_WIDTH = 440
 const DEFAULT_STAGE_HEIGHT = 260
 
 /**
- * 持久化过渡方案：按模块 id 存进 localStorage，只影响当前访客的浏览器，
- * 不影响仓库内容——这符合 CLAUDE.md 里"访客拖拽调整保存在 localStorage"
- * 的设定。但这不是站点所有者编辑内容的正式持久化方案：正式方案应该是
- * 编辑模式下把结果导出 JSON，手动写回 config/content.json（或
- * profile.json）对应条目的 canvasElements 字段，再提交仓库——这条链路
- * 本轮还没有实现，留给下一轮（见 TEMPLATE_SYSTEM_SUMMARY.md）。
+ * 按模块 id 存进 localStorage，只影响当前访客的浏览器，不影响仓库内容——
+ * 这符合 CLAUDE.md 里"访客拖拽调整保存在 localStorage"的设定，同时也是
+ * 站主编辑时的离线缓存（刷新页面不用重头再编一遍）。真正写回仓库的正式
+ * 持久化路径是 onSave 回调 -> App.tsx 内存状态 -> "导出配置"下载 JSON ->
+ * 手动替换 /config 文件 -> git commit，见本文件顶部注释。
  */
 function storageKey(moduleId: string): string {
   return `canvas-module:${moduleId}`
@@ -89,9 +95,11 @@ interface CanvasModuleProps {
   moduleId: string
   contentKind: ContentKind
   seed: ContentSeed
+  /** 点击"保存"时把当前 elements 上报给上层，写进 App.tsx 内存里的 profileData/contentData */
+  onSave: (elements: CanvasElement[]) => void
 }
 
-export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModuleProps) {
+export default function CanvasModule({ moduleId, contentKind, seed, onSave }: CanvasModuleProps) {
   const [elements, setElements] = useState<CanvasElement[]>(() =>
     loadInitialElements(moduleId, contentKind, seed),
   )
@@ -222,13 +230,12 @@ export default function CanvasModule({ moduleId, contentKind, seed }: CanvasModu
   }
 
   const handleSave = () => {
-    const json = JSON.stringify(elements, null, 2)
-    // 过渡方案：真正的持久化应该是把这份 JSON 写回 config/content.json
-    // （或 profile.json）对应条目的 canvasElements 字段，再提交仓库——
-    // 这条"编辑 -> 导出 -> 手动提交"的正式流程本轮还没实现，见
-    // TEMPLATE_SYSTEM_SUMMARY.md。这里先打进控制台方便肉眼核对。
-    console.log(`[CanvasModule:${moduleId}] 导出 JSON（过渡方案）:`, json)
+    // 真正的持久化：把当前 elements 上报给 App.tsx，写进内存里的
+    // profileData/contentData，供"导出配置"按钮下载成 JSON 文件
+    onSave(elements)
     try {
+      // 顺手写一份到 localStorage，作为这个模块的离线缓存——刷新页面时
+      // loadInitialElements 优先读这里，避免刷新丢刚编辑但还没导出的内容
       localStorage.setItem(storageKey(moduleId), JSON.stringify(elements))
       showSaveStatus('saved')
     } catch (err) {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import GridLayout, { WidthProvider } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
@@ -6,19 +7,38 @@ import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
 import layoutJson from '../config/layout.json'
-import type { ContentItemSeed, ContentKind, ContentSeed, ProfileSeed } from './types'
+import type { CanvasElement, ContentItemSeed, ContentKind, ContentSeed, ProfileSeed } from './types'
 
 /**
  * 按 config/layout.json 渲染全部模块实例：1 个人信息 + 4 项目 + 1 教育 +
  * 1 实习，全部是同一种 CanvasModule（自由画布模块），只是 contentKind
  * + seed 不同。moduleId/位置/尺寸都读自 layout.json，不在这里手写第二份。
  *
- * 还没做的事（见 TEMPLATE_SYSTEM_SUMMARY.md）：
+ * "编辑 -> 导出" 链路（CLAUDE.md 里描述的正式持久化流程）：
+ *   1. profileData/contentData 是 App 级别的 React state，初始值来自
+ *      config/profile.json、config/content.json（不是模块级常量了）。
+ *   2. 每个 CanvasModule 内部点击"保存"时，除了原有的 console.log/
+ *      localStorage 那份视觉反馈缓存之外，会通过 onSave 回调把当前的
+ *      canvasElements 上报给 App，App 用 handleModuleSave 写进
+ *      profileData（moduleId 是 profile 的那个）或者 contentData 对应
+ *      条目（按 refId 匹配 projects/education/experience 数组里的一项）。
+ *   3. 页面顶部的"导出配置"按钮把此刻内存里最新的 profileData/contentData/
+ *      layoutConfig 三份数据分别序列化成 JSON，触发浏览器下载三个文件
+ *      （profile.json / content.json / layout.json）。
+ *   4. 下载下来的三个文件需要手动替换 /config 目录下的同名文件、
+ *      git commit 提交——这一步是有意留给人工操作的，不在程序里自动化。
+ *
+ * layout.json 本轮不参与"编辑"（网格模块的位置/尺寸拖拽不会同步回这三个
+ * 导出文件），导出的 layout.json 就是加载时读到的原始内容——见
+ * SESSION_SUMMARY.md 里"跟需求描述不完全一致的地方"一节，这是有意的
+ * 简化决策，不是遗漏。
+ *
+ * 还没做的事（见 TEMPLATE_SYSTEM_SUMMARY.md / SESSION_SUMMARY.md）：
  *   - 真正的响应式断点（窄屏下减少列数、模块纵向堆叠），这里只是用
  *     WidthProvider 让网格宽度不再写死、跟着视口收缩（UX_REVIEW.md F11），
- *     列数还是固定 12 列不变——窄屏下每个模块会变窄变挤，但至少不会因为
- *     整个网格比视口还宽而出现横向滚动条/破版
- *   - "编辑 -> 导出 -> 手动提交仓库" 的正式持久化流程
+ *     列数还是固定 12 列不变
+ *   - 区分"访客浏览"和"站点所有者编辑"两种模式（URL 参数进入编辑模式）：
+ *     现在编辑工具栏和"导出配置"按钮对所有访问者都可见，不是只有站主能看到
  */
 const GRID_COLS = 12
 const ROW_HEIGHT = 40
@@ -39,25 +59,26 @@ interface LayoutModuleConfig {
   h: number
 }
 
-const profileSeed = profileSeedJson as ProfileSeed
-const content = contentJson as {
+interface ContentData {
   projects: ContentItemSeed[]
   education: ContentItemSeed[]
   experience: ContentItemSeed[]
 }
+
+/** content.json 里三个数组按 contentKind 找对应的 key；profile 没有对应数组，调用方不应该传 profile 进来 */
+function contentListKey(kind: 'project' | 'education' | 'experience'): keyof ContentData {
+  return kind === 'project' ? 'projects' : kind
+}
+
+// layout.json 本轮不参与编辑（见文件头注释），维持模块级常量，不用 state
 const layoutConfig = layoutJson as { modules: LayoutModuleConfig[] }
 
 const canvasConstraints = MODULE_REGISTRY['free-canvas']
 
 /** project/education/experience 三个数组按 refId 查找种子数据；profile 没有 refId，直接用单例 */
-function resolveSeed(mod: LayoutModuleConfig): ContentSeed {
-  if (mod.contentKind === 'profile') return profileSeed
-  const list =
-    mod.contentKind === 'project'
-      ? content.projects
-      : mod.contentKind === 'education'
-        ? content.education
-        : content.experience
+function resolveSeed(mod: LayoutModuleConfig, profileData: ProfileSeed, contentData: ContentData): ContentSeed {
+  if (mod.contentKind === 'profile') return profileData
+  const list = contentData[contentListKey(mod.contentKind)]
   const found = list.find((item) => item.id === mod.refId)
   if (!found) {
     throw new Error(
@@ -93,10 +114,56 @@ const rglLayout = layoutConfig.modules.map((mod) => ({
   maxH: canvasConstraints.maxH,
 }))
 
+/** 触发浏览器下载一个 JSON 文件；用 Blob + 临时 <a download> 实现，不依赖任何第三方库 */
+function downloadJsonFile(filename: string, data: unknown) {
+  const json = JSON.stringify(data, null, 2)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
 function App() {
+  const [profileData, setProfileData] = useState<ProfileSeed>(() => profileSeedJson as ProfileSeed)
+  const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
+
+  /** 某个模块点击"保存"时调用：把它最新的 canvasElements 写回 profileData 或 contentData 对应条目 */
+  const handleModuleSave = (mod: LayoutModuleConfig, elements: CanvasElement[]) => {
+    if (mod.contentKind === 'profile') {
+      setProfileData((prev) => ({ ...prev, canvasElements: elements }))
+      return
+    }
+    const key = contentListKey(mod.contentKind)
+    setContentData((prev) => ({
+      ...prev,
+      [key]: prev[key].map((item) => (item.id === mod.refId ? { ...item, canvasElements: elements } : item)),
+    }))
+  }
+
+  const handleExportConfig = () => {
+    downloadJsonFile('profile.json', profileData)
+    downloadJsonFile('content.json', contentData)
+    downloadJsonFile('layout.json', layoutConfig)
+  }
+
   return (
     <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10">
-      <h1 className="text-2xl font-bold">{profileSeed.name} 的作品集</h1>
+      <div className="flex w-full max-w-[960px] items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">{profileData.name} 的作品集</h1>
+        <button
+          type="button"
+          onClick={handleExportConfig}
+          className="flex-none rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+          title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
+        >
+          ⬇ 导出配置
+        </button>
+      </div>
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。
           ResponsiveWidthGridLayout（WidthProvider 包过的 GridLayout）会量这个
           容器的真实宽度作为网格宽度，不再是写死的像素值——窄屏下网格跟着变窄，
@@ -112,7 +179,7 @@ function App() {
           preventCollision
         >
           {layoutConfig.modules.map((mod) => {
-            const seed = resolveSeed(mod)
+            const seed = resolveSeed(mod, profileData, contentData)
             return (
               <div key={mod.moduleId}>
                 <GridCanvasModule
@@ -120,6 +187,7 @@ function App() {
                   contentKind={mod.contentKind}
                   seed={seed}
                   label={labelFor(mod, seed)}
+                  onSave={(elements) => handleModuleSave(mod, elements)}
                 />
               </div>
             )

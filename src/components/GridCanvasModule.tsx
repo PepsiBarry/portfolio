@@ -1,5 +1,5 @@
 import CanvasModule from './CanvasModule'
-import type { ContentKind, ContentSeed } from '../types'
+import type { CanvasElement, ContentKind, ContentSeed } from '../types'
 
 /**
  * react-grid-layout 网格项里承载 CanvasModule 的外壳。
@@ -25,6 +25,8 @@ interface GridCanvasModuleProps {
   seed: ContentSeed
   /** 拖拽手柄条上显示的模块标签，由调用方（App.tsx）根据内容类型/种子数据算好传入 */
   label: string
+  /** 点击"保存"时把当前画布内容上报给上层（App.tsx），供"导出配置"使用 */
+  onSave: (elements: CanvasElement[]) => void
 }
 
 export default function GridCanvasModule({
@@ -32,6 +34,7 @@ export default function GridCanvasModule({
   contentKind,
   seed,
   label,
+  onSave,
 }: GridCanvasModuleProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
@@ -39,7 +42,7 @@ export default function GridCanvasModule({
         ⠿ {label}
       </div>
       <div className="min-h-0 min-w-0 flex-1">
-        <CanvasModule moduleId={moduleId} contentKind={contentKind} seed={seed} />
+        <CanvasModule moduleId={moduleId} contentKind={contentKind} seed={seed} onSave={onSave} />
       </div>
     </div>
   )
