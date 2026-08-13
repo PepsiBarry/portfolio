@@ -18,7 +18,7 @@ const GRID_COLS = 12
 const ROW_HEIGHT = 40
 const GRID_WIDTH = 960
 
-const canvasConstraints = MODULE_REGISTRY['project-card-canvas']
+const canvasConstraints = MODULE_REGISTRY['free-canvas']
 
 const layout = [
   {
