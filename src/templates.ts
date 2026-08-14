@@ -83,7 +83,9 @@ function imageEl(
 
 /** profile 模板：姓名 + 英文名 + 头像图片框 + 定位一句话 + 联系方式文字框 */
 function buildProfileTemplate(seed: ProfileSeed): CanvasElement[] {
-  const avatarSize = 120
+  // 96（原来 120）：UX_REVIEW.md F10——图片是画布里体积最大的单个元素，默认
+  // 状态下不缩小的话会占掉可视高度太大比例，压缩一点给文字元素留更多空间
+  const avatarSize = 96
   const avatarX = CANVAS_DESIGN_WIDTH - avatarSize - MARGIN // 头像贴右边距
   return [
     textEl({ x: MARGIN, y: 16, width: 260, height: 36, content: seed.name, fontSize: 24 }, 1),
@@ -125,7 +127,8 @@ function buildProfileTemplate(seed: ProfileSeed): CanvasElement[] {
 
 /** project 模板：标题（顶部）、图片（右侧）、一句话简介、技术栈、亮点 */
 function buildProjectTemplate(seed: ContentItemSeed): CanvasElement[] {
-  const imageSize = 110
+  // 90（原来 110）：同上，UX_REVIEW.md F10
+  const imageSize = 90
   const imageX = CANVAS_DESIGN_WIDTH - imageSize - MARGIN
   return [
     textEl({ x: MARGIN, y: 14, width: 280, height: 32, content: seed.title, fontSize: 20 }, 1),

@@ -205,9 +205,13 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
       <div className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-[44px] items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-800">裁切图片</h2>
-          <button type="button" onClick={onCancel} className="text-xs text-gray-400 hover:text-gray-600">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
+          >
             关闭
           </button>
         </div>
@@ -221,7 +225,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
               key={s}
               type="button"
               onClick={() => setShape(s)}
-              className={`min-h-[36px] rounded border px-2.5 py-1 text-xs ${
+              className={`min-h-[44px] rounded border px-2.5 py-1 text-xs ${
                 shape === s ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-300 hover:bg-gray-50'
               }`}
             >
@@ -266,7 +270,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
               type="button"
               onClick={() => setPolygon((prev) => prev.slice(0, -1))}
               disabled={polygon.length === 0}
-              className="min-h-[36px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-[44px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
             >
               撤销上一个点
             </button>
@@ -274,7 +278,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
               type="button"
               onClick={() => setPolygon([])}
               disabled={polygon.length === 0}
-              className="min-h-[36px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-[44px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
             >
               清空重画
             </button>
@@ -342,8 +346,12 @@ function BoxOverlay({
     height: box.height * displayScale,
     borderRadius: shape === 'circle' ? '9999px' : 0,
   }
+  // 缩放把手是精确拖拽用的小控件，不是普通按钮——真做到 44x44 会互相重叠、
+  // 挡住取景区域，反而更难精确拖拽，这里保留视觉小尺寸但比原来稍微放大一点
+  // （h-4 w-4 -> h-5 w-5），是 UX_REVIEW.md F7 里有意不套用 44px 通用标准的
+  // 一处例外（跟主流图片编辑器的裁切把手大小是同一个量级）
   const handleClass =
-    'absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-500 bg-white'
+    'absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-500 bg-white'
   return (
     <div
       className="absolute cursor-move border-2 border-blue-500 bg-blue-500/10"

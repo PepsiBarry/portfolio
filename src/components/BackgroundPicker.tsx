@@ -113,20 +113,25 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
 
   return (
     <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-gray-300 bg-white p-3 shadow-lg">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex min-h-[44px] items-center justify-between">
         <span className="text-xs font-medium text-gray-700">更换背景</span>
-        <button type="button" onClick={onClose} className="text-xs text-gray-400 hover:text-gray-600">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
+        >
           关闭
         </button>
       </div>
 
+      {/* min-h-[44px]：触屏最小可点击尺寸（UX_REVIEW.md F7） */}
       <div className="mb-3 flex gap-1 border-b border-gray-200">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`min-h-[36px] flex-1 border-b-2 px-2 py-1.5 text-xs ${
+            className={`min-h-[44px] flex-1 border-b-2 px-2 py-1.5 text-xs ${
               tab === t.id ? 'border-blue-500 font-medium text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -143,7 +148,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
               type="button"
               onClick={() => onChange({ type: 'color', value: color })}
               title={color}
-              className={`h-8 w-8 rounded border-2 ${
+              className={`h-11 w-11 rounded border-2 ${
                 background.type === 'color' && background.value === color ? 'border-blue-500' : 'border-gray-200'
               }`}
               style={{ backgroundColor: color }}
@@ -176,7 +181,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
                 key={preset.id}
                 type="button"
                 onClick={() => onChange({ type: 'animated', value: preset.id })}
-                className={`flex flex-col items-center gap-1 rounded border-2 p-1 text-[11px] ${
+                className={`flex min-h-[44px] flex-col items-center gap-1 rounded border-2 p-1 text-[11px] ${
                   background.type === 'animated' && background.value === preset.id
                     ? 'border-blue-500'
                     : 'border-gray-200 hover:border-gray-300'

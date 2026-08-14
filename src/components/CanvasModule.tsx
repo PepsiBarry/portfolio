@@ -177,6 +177,20 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const [editingId, setEditingId] = useState<string | null>(null)
   const editOverlayRef = useRef<HTMLDivElement>(null)
 
+  // 未保存改动提示（UX_REVIEW.md F3）：elements 变化就置 true，点"保存"成功
+  // 后置回 false（handleSave 里同步更新下面这个基准 ref）。用"当前 elements
+  // 是否还是同一个引用"来判断有没有变化，而不是"用没用过一次 useEffect"这种
+  // 计数式判断——后者在 React StrictMode 开发模式下会被"挂载->卸载->再挂载"
+  // 的双调用坑到（用来跳过首次运行的 ref 本身也会被双调用污染，导致组件
+  // 一加载就被误判成"有未保存的改动"，这是实现时真实踩到的问题，不是猜测）。
+  // 引用比较不受这个影响：只要没有真正的 setElements 调用产生新数组，
+  // effect 两次拿到的 elements 都还是同一个引用，不会误判。
+  const savedElementsRef = useRef(elements)
+  const [isDirty, setIsDirty] = useState(false)
+  useEffect(() => {
+    if (elements !== savedElementsRef.current) setIsDirty(true)
+  }, [elements])
+
   // 点击"保存"后短暂反馈成功/失败，2 秒后自动回到默认态（UX_REVIEW.md F12）——
   // 不动 handleSave 里原有的 console.log/localStorage 逻辑，只是叠加一层 UI 状态
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle')
@@ -357,6 +371,12 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     // 真正的持久化：把当前 elements 上报给 App.tsx，写进内存里的
     // profileData/contentData，供"导出配置"按钮下载成 JSON 文件
     onSave(elements)
+    // 只要 onSave 执行了就算"这次改动已经保存"，不依赖下面 localStorage
+    // 这个离线缓存是否写入成功——localStorage 失败只是丢了刷新兜底，不影响
+    // 已经上报给 App.tsx 的正式持久化路径，不应该继续显示"有未保存的改动"。
+    // 同步把基准 ref 更新成当前这份 elements，后续再变化才会重新判定 dirty
+    savedElementsRef.current = elements
+    setIsDirty(false)
     try {
       // 顺手写一份到 localStorage，作为这个模块的离线缓存——刷新页面时
       // loadInitialElements 优先读这里，避免刷新丢刚编辑但还没导出的内容
@@ -403,8 +423,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       type: 'image',
       x: 20,
       y: 20,
-      width: 140,
-      height: 100,
+      // 120x90（原来 140x100）：默认状态下不要占太大比例，UX_REVIEW.md F10
+      width: 120,
+      height: 90,
       rotation: 0,
       content: PLACEHOLDER_IMAGE_CONTENT,
       lockAspectRatio: true,
@@ -432,7 +453,15 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   }
 
   return (
-    <div className="flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border border-gray-300 p-2">
+    // 编辑模式下有未保存改动时边框变橙色（UX_REVIEW.md F3）——编辑到一半还没点
+    // "保存"是很容易发生的中间状态，之前没有任何视觉区分，容易让人误以为已经
+    // 存了、刷新/切换页面就会丢掉这次改动（localStorage 兜底不丢，但用户自己
+    // 不知道这件事）。访客模式没有编辑能力，不需要这个提示。
+    <div
+      className={`flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border p-2 ${
+        isEditMode && isDirty ? 'border-orange-400' : 'border-gray-300'
+      }`}
+    >
       {isEditMode && (
         <>
           <div className="flex-none text-xs text-gray-500">
@@ -444,27 +473,28 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             <div className="flex-none text-xs text-emerald-600">{compressionToast}</div>
           )}
           {/* flex-wrap：窄屏下按钮排不下一整行时自动换行，而不是被截断或挤出模块边界
-              （第四轮响应式要求的"编辑工具栏在窄屏下不被裁切"）；具体的最小触控
-              尺寸留给第六轮统一核对（UX_REVIEW.md F7） */}
+              （第四轮响应式要求的"编辑工具栏在窄屏下不被裁切"）；min-h-[44px]
+              保证触屏下不小于通用最小可点击尺寸（UX_REVIEW.md F7） */}
           <div className="flex flex-none flex-wrap gap-2">
             <button
               type="button"
               onClick={handleAddText}
-              className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+              className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
             >
               + 添加文字
             </button>
             <button
               type="button"
               onClick={handleAddImage}
-              className="rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+              className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
             >
               + 添加图片
             </button>
           </div>
-          {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西 */}
+          {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西。
+              min-h-[44px] + 整个 label 可点击（不止原生 checkbox 那一小块）扩大触控区域 */}
           {selectedElement?.type === 'image' && (
-            <label className="flex flex-none items-center gap-1.5 text-xs text-gray-600">
+            <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-gray-600">
               <input
                 type="checkbox"
                 checked={selectedElement.lockAspectRatio ?? true}
@@ -473,6 +503,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                     lockAspectRatio: e.target.checked,
                   })
                 }
+                className="h-4 w-4"
               />
               锁定比例（缩放图片时保持宽高比）
             </label>
@@ -604,15 +635,23 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           <button
             type="button"
             onClick={handleSave}
-            className={`flex-none rounded px-3 py-1.5 text-xs text-white ${
+            className={`min-h-[44px] flex-none rounded px-3 py-1.5 text-xs text-white ${
               saveStatus === 'saved'
                 ? 'bg-green-600'
                 : saveStatus === 'error'
                   ? 'bg-red-600'
-                  : 'bg-blue-600 hover:bg-blue-700'
+                  : isDirty
+                    ? 'bg-orange-500 hover:bg-orange-600'
+                    : 'bg-blue-600 hover:bg-blue-700'
             }`}
           >
-            {saveStatus === 'saved' ? '已保存 ✓' : saveStatus === 'error' ? '保存失败' : '保存'}
+            {saveStatus === 'saved'
+              ? '已保存 ✓'
+              : saveStatus === 'error'
+                ? '保存失败'
+                : isDirty
+                  ? '保存（有未保存的改动）'
+                  : '保存'}
           </button>
           {cropTarget && (
             <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />
@@ -701,6 +740,25 @@ function EditableText({
 
   return (
     <>
+      {/* 未选中时的淡边界提示（UX_REVIEW.md F1）：文字元素实际是一个有 width/height
+          的矩形可点区域，但 Konva <Text> 本身没有背景/边框，选中前完全看不出这块
+          区域有多大、点哪里能选中——加一个很淡的虚线框，让用户不用先点一下试错
+          就知道"这里有个可交互元素"。只在编辑模式下显示（访客模式文字本来就不可
+          交互，不需要这个提示）；listening=false 让它不参与命中测试，不会抢
+          Text 自己的点击/拖拽事件。 */}
+      {isEditMode && !isSelected && (
+        <Rect
+          x={element.x}
+          y={element.y}
+          width={element.width}
+          height={element.height}
+          rotation={element.rotation}
+          stroke="#e5e7eb"
+          strokeWidth={1}
+          dash={[3, 3]}
+          listening={false}
+        />
+      )}
       <Text
         ref={shapeRef}
         text={element.content}
