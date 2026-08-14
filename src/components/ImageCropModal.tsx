@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  buildRotatedCanvas,
+  clampBox,
+  clampSquareBox,
+  computeDisplayScale,
+  defaultRectBox,
+  defaultSquareBox,
+  renderCrop,
+  type CropBox,
+  type CropPolygon,
+  type CropShape,
+} from '../imageCrop'
+
+/**
+ * 图片裁切面板：选择图片后（GIF 除外，见调用方）弹出，裁完确认才继续走
+ * 原有的压缩流程。被"画布图片元素"和"更换背景"的图片上传两处复用，是
+ * 同一份实现，不重复写——具体复用方式见各自调用处（CanvasModule.tsx /
+ * BackgroundPicker.tsx）。
+ *
+ * 内部坐标系统一说明：交互全部发生在"显示画布"（css px，最长边不超过
+ * CROP_DISPLAY_MAX_SIZE，纯粹为了让取景框在小面板里能整个看见），真正
+ * 参与裁切计算、渲染最终结果的坐标全部是"旋转后的原图"的原始像素坐标，
+ * 两者只靠 displayScale 换算——这样不管原图分辨率多高，裁出来的图都不会
+ * 因为交互层缩小显示而跟着变模糊。
+ */
+
+interface ImageCropModalProps {
+  file: File
+  /** 面板打开时默认选中的预设形状，不同入口习惯不同（头像类偏好方形/圆形，
+   *  背景图偏好矩形），由调用方按场景传入，用户随时可以在面板里自己切换 */
+  defaultShape?: CropShape
+  onCancel: () => void
+  /** 用户点击"确认裁切"后回调，产出的是裁好的图片文件（PNG，可能带透明通道），
+   *  调用方拿到后自己决定怎么接入后续的压缩流程 */
+  onConfirm: (file: File) => void
+}
+
+type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se' | null
+
+const SHAPE_LABELS: Record<CropShape, string> = {
+  circle: '圆形',
+  square: '正方形',
+  rect: '矩形',
+  polygon: '任意形状',
+}
+
+export default function ImageCropModal({ file, defaultShape = 'square', onCancel, onConfirm }: ImageCropModalProps) {
+  const [shape, setShape] = useState<CropShape>(defaultShape)
+  const [rotation, setRotation] = useState(0)
+  const [sourceImg, setSourceImg] = useState<HTMLImageElement | null>(null)
+  const [box, setBox] = useState<CropBox | null>(null)
+  const [polygon, setPolygon] = useState<CropPolygon>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const displayCanvasRef = useRef<HTMLCanvasElement>(null)
+  const dragRef = useRef<{ mode: DragMode; startX: number; startY: number; startBox: CropBox } | null>(null)
+
+  // 读取用户选中的原始文件，解出 HTMLImageElement 备用——裁切阶段不经过
+  // processImageFile 的压缩逻辑，直接用原图像素，压缩留给裁切确认之后。
+  // cancelled 标记是为了扛住 React StrictMode 开发模式下的"挂载->卸载->
+  // 再挂载"双调用：第一次调用的 cleanup 会在图片还没加载完时就把 objectURL
+  // 撤销掉，如果不加这个判断，第一次那个必然失败的 onerror 会在真正成功
+  // 加载的第二次之后才触发，把 setError 写成一条误报的"读取失败"，把已经
+  // 显示正常的图片盖上一条多余的错误提示——生产环境没有 StrictMode 不会
+  // 触发这个问题，但开发时体验很糟，顺手按 React 官方推荐的写法修一下。
+  useEffect(() => {
+    let cancelled = false
+    const url = URL.createObjectURL(file)
+    const img = new window.Image()
+    img.onload = () => {
+      if (!cancelled) setSourceImg(img)
+    }
+    img.onerror = () => {
+      if (!cancelled) setError('图片读取失败，请换一张图片试试。')
+    }
+    img.src = url
+    return () => {
+      cancelled = true
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
+
+  // 旋转后的源图 canvas：0/90/180/270 四个角度都是整图重画一次，不做任意
+  // 角度插值。旋转会让坐标系宽高互换，所以旋转变化时下面单独一个 effect
+  // 负责把裁切框/多边形重置成新坐标系下的默认值，不尝试保留旧的裁切区域
+  // （换算成本高、用户预期也未必是"保留原位置"，重新框一下更直观）。
+  const rotatedCanvas = useMemo(() => {
+    if (!sourceImg) return null
+    return buildRotatedCanvas(sourceImg, rotation)
+  }, [sourceImg, rotation])
+
+  const displayScale = rotatedCanvas ? computeDisplayScale(rotatedCanvas.width, rotatedCanvas.height) : 1
+  const displayWidth = rotatedCanvas ? Math.round(rotatedCanvas.width * displayScale) : 0
+  const displayHeight = rotatedCanvas ? Math.round(rotatedCanvas.height * displayScale) : 0
+
+  // 旋转或形状切换时，裁切区域重置成当前坐标系下的默认值
+  useEffect(() => {
+    if (!rotatedCanvas) return
+    if (shape === 'polygon') {
+      setPolygon([])
+      return
+    }
+    setBox(shape === 'rect' ? defaultRectBox(rotatedCanvas.width, rotatedCanvas.height) : defaultSquareBox(rotatedCanvas.width, rotatedCanvas.height))
+  }, [rotatedCanvas, shape])
+
+  // 把旋转后的源图画到"显示画布"上，纯背景展示，交互层是叠在它上面的绝对定位 div
+  useEffect(() => {
+    const canvas = displayCanvasRef.current
+    if (!canvas || !rotatedCanvas) return
+    canvas.width = displayWidth
+    canvas.height = displayHeight
+    const ctx = canvas.getContext('2d')
+    ctx?.drawImage(rotatedCanvas, 0, 0, displayWidth, displayHeight)
+  }, [rotatedCanvas, displayWidth, displayHeight])
+
+  // 预览：每次裁切区域/形状/旋转变化时，重新渲染一遍裁切结果给一个小预览框看
+  useEffect(() => {
+    const canvas = previewCanvasRef.current
+    if (!canvas || !rotatedCanvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    const cropped = renderCrop(rotatedCanvas, shape, box, polygon)
+    if (cropped.width === 0 || cropped.height === 0) return
+    // 预览框固定 120x120，按比例居中塞进去，不拉伸变形
+    const scale = Math.min(canvas.width / cropped.width, canvas.height / cropped.height)
+    const w = cropped.width * scale
+    const h = cropped.height * scale
+    ctx.drawImage(cropped, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
+  }, [rotatedCanvas, shape, box, polygon])
+
+  const toSourceDelta = (dxDisplay: number, dyDisplay: number) => ({
+    dx: dxDisplay / displayScale,
+    dy: dyDisplay / displayScale,
+  })
+
+  const handlePointerDownBox = (mode: DragMode) => (e: React.PointerEvent) => {
+    if (!box) return
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { mode, startX: e.clientX, startY: e.clientY, startBox: box }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current
+    if (!drag || !rotatedCanvas) return
+    const { dx, dy } = toSourceDelta(e.clientX - drag.startX, e.clientY - drag.startY)
+    const forceSquare = shape === 'circle' || shape === 'square'
+    let next: CropBox = drag.startBox
+
+    if (drag.mode === 'move') {
+      next = { ...drag.startBox, x: drag.startBox.x + dx, y: drag.startBox.y + dy }
+    } else if (drag.mode) {
+      next = resizeFromCorner(drag.startBox, drag.mode, dx, dy, forceSquare)
+    }
+    // 圆形/正方形要用专门的夹取函数保持宽高相等，普通 clampBox 会在贴边时
+    // 把宽高各自夹到不同上限，打破正方形约束（见 imageCrop.ts 里的说明）
+    const clamped = forceSquare
+      ? clampSquareBox(next, rotatedCanvas.width, rotatedCanvas.height)
+      : clampBox(next, rotatedCanvas.width, rotatedCanvas.height)
+    setBox(clamped)
+  }
+
+  const handlePointerUp = () => {
+    dragRef.current = null
+  }
+
+  // 任意形状模式：点击取景区域新增一个顶点；离第一个点足够近时视为闭合路径
+  const handlePolygonClick = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (shape !== 'polygon' || !rotatedCanvas) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const displayX = e.clientX - rect.left
+    const displayY = e.clientY - rect.top
+    const { dx: x, dy: y } = toSourceDelta(displayX, displayY)
+    if (polygon.length >= 3) {
+      const first = polygon[0]
+      const distDisplay = Math.hypot((x - first.x) * displayScale, (y - first.y) * displayScale)
+      if (distDisplay < 10) return // 离起点很近就不再重复加点，用"闭合路径"按钮显式闭合
+    }
+    setPolygon((prev) => [...prev, { x, y }])
+  }
+
+  const canClosePolygon = shape === 'polygon' && polygon.length >= 3
+  const canConfirm = shape === 'polygon' ? canClosePolygon : !!box
+
+  const handleConfirm = () => {
+    if (!rotatedCanvas || !canConfirm) return
+    const cropped = renderCrop(rotatedCanvas, shape, box, polygon)
+    cropped.toBlob((blob) => {
+      if (!blob) {
+        setError('裁切失败，请重试。')
+        return
+      }
+      onConfirm(new File([blob], file.name.replace(/\.\w+$/, '') + '-cropped.png', { type: 'image/png' }))
+    }, 'image/png')
+  }
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-gray-800">裁切图片</h2>
+          <button type="button" onClick={onCancel} className="text-xs text-gray-400 hover:text-gray-600">
+            关闭
+          </button>
+        </div>
+
+        {error && <div className="rounded bg-red-50 px-2 py-1 text-xs text-red-600">{error}</div>}
+
+        {/* 形状选择 */}
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(SHAPE_LABELS) as CropShape[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setShape(s)}
+              className={`min-h-[36px] rounded border px-2.5 py-1 text-xs ${
+                shape === s ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              {SHAPE_LABELS[s]}
+            </button>
+          ))}
+        </div>
+
+        {/* 取景区域 + 交互层 */}
+        <div className="flex justify-center">
+          <div
+            className="relative touch-none select-none"
+            style={{ width: displayWidth || 200, height: displayHeight || 200 }}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+          >
+            <canvas ref={displayCanvasRef} className="absolute left-0 top-0 border border-gray-300" />
+            {shape === 'polygon' ? (
+              <div
+                className="absolute left-0 top-0 h-full w-full cursor-crosshair"
+                onPointerDown={handlePolygonClick}
+              >
+                <PolygonOverlay polygon={polygon} displayScale={displayScale} />
+              </div>
+            ) : (
+              box && (
+                <BoxOverlay
+                  box={box}
+                  shape={shape}
+                  displayScale={displayScale}
+                  onPointerDownBox={handlePointerDownBox}
+                />
+              )
+            )}
+          </div>
+        </div>
+
+        {shape === 'polygon' && (
+          <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
+            <span>已描 {polygon.length} 个点，点击取景区域继续描点，离起点近会自动闭合</span>
+            <button
+              type="button"
+              onClick={() => setPolygon((prev) => prev.slice(0, -1))}
+              disabled={polygon.length === 0}
+              className="min-h-[36px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+            >
+              撤销上一个点
+            </button>
+            <button
+              type="button"
+              onClick={() => setPolygon([])}
+              disabled={polygon.length === 0}
+              className="min-h-[36px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+            >
+              清空重画
+            </button>
+          </div>
+        )}
+
+        {/* 旋转 + 预览 */}
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setRotation((r) => (r + 90) % 360)}
+            className="min-h-[44px] rounded border border-gray-400 px-3 py-1.5 text-xs hover:bg-gray-100"
+          >
+            ↻ 旋转 90°
+          </button>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-500">预览</span>
+            <canvas
+              ref={previewCanvasRef}
+              width={72}
+              height={72}
+              className="rounded border border-gray-300 bg-[conic-gradient(#e5e7eb_25%,white_0_50%,#e5e7eb_0_75%,white_0)] bg-[length:12px_12px]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[44px] rounded border border-gray-400 px-4 py-2 text-sm hover:bg-gray-100"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={!canConfirm}
+            className="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-40"
+          >
+            确认裁切
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 圆形/正方形/矩形共用的裁切框交互层：四角把手缩放，框体拖拽移动 */
+function BoxOverlay({
+  box,
+  shape,
+  displayScale,
+  onPointerDownBox,
+}: {
+  box: CropBox
+  shape: CropShape
+  displayScale: number
+  onPointerDownBox: (mode: DragMode) => (e: React.PointerEvent) => void
+}) {
+  const style: React.CSSProperties = {
+    left: box.x * displayScale,
+    top: box.y * displayScale,
+    width: box.width * displayScale,
+    height: box.height * displayScale,
+    borderRadius: shape === 'circle' ? '9999px' : 0,
+  }
+  const handleClass =
+    'absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-500 bg-white'
+  return (
+    <div
+      className="absolute cursor-move border-2 border-blue-500 bg-blue-500/10"
+      style={style}
+      onPointerDown={onPointerDownBox('move')}
+    >
+      <div className={handleClass} style={{ left: 0, top: 0, cursor: 'nwse-resize' }} onPointerDown={onPointerDownBox('nw')} />
+      <div className={handleClass} style={{ left: '100%', top: 0, cursor: 'nesw-resize' }} onPointerDown={onPointerDownBox('ne')} />
+      <div className={handleClass} style={{ left: 0, top: '100%', cursor: 'nesw-resize' }} onPointerDown={onPointerDownBox('sw')} />
+      <div className={handleClass} style={{ left: '100%', top: '100%', cursor: 'nwse-resize' }} onPointerDown={onPointerDownBox('se')} />
+    </div>
+  )
+}
+
+/** 任意形状模式的可视化：已描的点 + 连线，用一个跟取景区域等大的 SVG 覆盖层画 */
+function PolygonOverlay({ polygon, displayScale }: { polygon: CropPolygon; displayScale: number }) {
+  if (polygon.length === 0) return null
+  const points = polygon.map((p) => `${p.x * displayScale},${p.y * displayScale}`).join(' ')
+  return (
+    <svg className="pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible">
+      <polygon points={points} fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth={2} />
+      {polygon.map((p, i) => (
+        <circle key={i} cx={p.x * displayScale} cy={p.y * displayScale} r={4} fill="#3b82f6" />
+      ))}
+    </svg>
+  )
+}
+
+/** 按拖拽的是哪个角，计算新的裁切框；forceSquare 时宽高强制相等，对角保持锚定不动 */
+function resizeFromCorner(start: CropBox, corner: DragMode, dx: number, dy: number, forceSquare: boolean): CropBox {
+  const right = start.x + start.width
+  const bottom = start.y + start.height
+
+  if (!forceSquare) {
+    switch (corner) {
+      case 'nw':
+        return { x: start.x + dx, y: start.y + dy, width: start.width - dx, height: start.height - dy }
+      case 'ne':
+        return { x: start.x, y: start.y + dy, width: start.width + dx, height: start.height - dy }
+      case 'sw':
+        return { x: start.x + dx, y: start.y, width: start.width - dx, height: start.height + dy }
+      case 'se':
+        return { x: start.x, y: start.y, width: start.width + dx, height: start.height + dy }
+      default:
+        return start
+    }
+  }
+
+  // 正方形/圆形：宽高变化取绝对值更大的那个维度作为统一边长，对角角点固定不动
+  switch (corner) {
+    case 'se': {
+      const size = Math.max(start.width + dx, start.height + dy)
+      return { x: start.x, y: start.y, width: size, height: size }
+    }
+    case 'nw': {
+      const size = Math.max(start.width - dx, start.height - dy)
+      return { x: right - size, y: bottom - size, width: size, height: size }
+    }
+    case 'ne': {
+      const size = Math.max(start.width + dx, start.height - dy)
+      return { x: start.x, y: bottom - size, width: size, height: size }
+    }
+    case 'sw': {
+      const size = Math.max(start.width - dx, start.height + dy)
+      return { x: right - size, y: start.y, width: size, height: size }
+    }
+    default:
+      return start
+  }
+}

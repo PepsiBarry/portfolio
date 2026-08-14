@@ -4,6 +4,7 @@ import type Konva from 'konva'
 import { buildTemplate } from '../templates'
 import { computeEdgeSpacing, computeSnap, type Box } from '../alignmentGuides'
 import { processImageFile } from '../imageProcessing'
+import ImageCropModal from './ImageCropModal'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
@@ -222,19 +223,21 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // <input type="file"> 来承接，pendingImageTargetId 记录选择结果要写回哪个元素
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pendingImageTargetId = useRef<string | null>(null)
+  // 非 GIF 图片选择后，先弹裁切面板，确认裁切之后才真正写回元素——
+  // 记录"正在裁切哪个文件、结果要写回哪个元素"，面板关闭（取消/确认完）后清空
+  const [cropTarget, setCropTarget] = useState<{ file: File; elementId: string } | null>(null)
 
   const requestImagePick = (id: string) => {
     pendingImageTargetId.current = id
     fileInputRef.current?.click()
   }
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    const targetId = pendingImageTargetId.current
-    e.target.value = '' // 允许连续两次选择同一个文件都能触发 onChange
-    if (!file || !targetId) return
+  /** processImageFile 之后统一的落地逻辑：写回元素内容，失败弹提示——
+   *  直接选图（GIF）和裁切确认之后（其余格式）两条路径共用，不重复写 */
+  const applyProcessedImage = (targetId: string, file: File) => {
     // processImageFile 负责校验大小（超过 2MB 弹提示）、等比缩放到最长边
-    // 不超过 1200px、转 base64——图片体积控制，见 src/imageProcessing.ts
+    // 不超过 1200px、转 base64——图片体积控制，见 src/imageProcessing.ts；
+    // GIF 会在其内部被识别出来直接跳过压缩，不受这里调用方式影响
     processImageFile(file)
       .then((dataUrl) => handleChange(targetId, { content: dataUrl }))
       .catch((err) => {
@@ -243,6 +246,32 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         // 其余未预期的错误退回通用文案
         window.alert(err instanceof Error && err.message ? err.message : '图片处理失败，请换一张图片试试。')
       })
+  }
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    const targetId = pendingImageTargetId.current
+    e.target.value = '' // 允许连续两次选择同一个文件都能触发 onChange
+    if (!file || !targetId) return
+    // GIF 走原有逻辑直接处理，不经过裁切面板——裁切面板内部基于 canvas 画
+    // 最终结果（renderCrop 会把图片拍扁成一张 PNG），跟 processImageFile
+    // 里"GIF 必须原样读取、不能碰 canvas"是同一个道理，裁切这一步一样会
+    // 杀死动画，所以 GIF 从选择的那一刻就要绕开整条裁切链路，直接沿用
+    // 第一轮的处理方式
+    if (file.type === 'image/gif') {
+      applyProcessedImage(targetId, file)
+      return
+    }
+    setCropTarget({ file, elementId: targetId })
+  }
+
+  const handleCropCancel = () => setCropTarget(null)
+
+  const handleCropConfirm = (croppedFile: File) => {
+    const targetId = cropTarget?.elementId
+    setCropTarget(null)
+    if (!targetId) return
+    applyProcessedImage(targetId, croppedFile)
   }
 
   // 编辑态下，点击覆盖层以外的任何地方都视为"点击空白处退出并保存"。
@@ -541,6 +570,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           >
             {saveStatus === 'saved' ? '已保存 ✓' : saveStatus === 'error' ? '保存失败' : '保存'}
           </button>
+          {cropTarget && (
+            <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />
+          )}
         </>
       )}
     </div>

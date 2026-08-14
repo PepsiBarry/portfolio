@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { processImageFile } from '../imageProcessing'
+import ImageCropModal from './ImageCropModal'
 import type { ProfileBackground } from '../types'
 
 /**
@@ -32,18 +33,37 @@ interface BackgroundPickerProps {
 
 export default function BackgroundPicker({ background, onChange, onClose }: BackgroundPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // 跟 CanvasModule 的图片元素共用同一个裁切面板组件（src/components/ImageCropModal.tsx），
+  // 不重复实现；背景图选完先裁切，确认之后才真正写进 background
+  const [cropFile, setCropFile] = useState<File | null>(null)
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    // 复用画布图片元素同一套压缩逻辑：校验大小、等比缩放到最长边 1200px
+  const applyBackgroundImage = (file: File) => {
+    // 复用画布图片元素同一套压缩逻辑：校验大小、等比缩放到最长边 1200px；
+    // GIF 会在内部被识别出来跳过压缩，原样保留动画
     processImageFile(file)
       .then((dataUrl) => onChange({ type: 'image', value: dataUrl }))
       .catch((err) => {
         console.warn('[BackgroundPicker] 背景图片处理失败:', err)
         window.alert(err instanceof Error && err.message ? err.message : '背景图片处理失败，请换一张图片试试。')
       })
+  }
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    // GIF 跳过裁切面板，理由同 CanvasModule：裁切面板内部靠 canvas 画最终结果，
+    // 会跟压缩流程一样把动画拍扁成静止的一帧，必须在选择的那一刻就绕开
+    if (file.type === 'image/gif') {
+      applyBackgroundImage(file)
+      return
+    }
+    setCropFile(file)
+  }
+
+  const handleCropConfirm = (croppedFile: File) => {
+    setCropFile(null)
+    applyBackgroundImage(croppedFile)
   }
 
   return (
@@ -77,7 +97,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
         ))}
       </div>
 
-      <div className="mb-1 text-xs text-gray-500">图片（静态图，不支持视频/动画背景）</div>
+      <div className="mb-1 text-xs text-gray-500">图片（静态图/GIF，不支持视频背景）</div>
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
@@ -92,6 +112,14 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
         onChange={handleFileSelected}
         className="hidden"
       />
+      {cropFile && (
+        <ImageCropModal
+          file={cropFile}
+          defaultShape="rect"
+          onCancel={() => setCropFile(null)}
+          onConfirm={handleCropConfirm}
+        />
+      )}
     </div>
   )
 }
