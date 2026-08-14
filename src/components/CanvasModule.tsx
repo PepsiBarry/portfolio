@@ -3,8 +3,9 @@ import { Stage, Layer, Line, Rect, Text, Image as KonvaImage, Transformer } from
 import type Konva from 'konva'
 import { buildTemplate, CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
 import { computeEdgeSpacing, computeSnap, type Box } from '../alignmentGuides'
-import { processImageFile } from '../imageProcessing'
+import { processImageFile, formatBytes, type ImagePurpose } from '../imageProcessing'
 import ImageCropModal from './ImageCropModal'
+import type { CropShape } from '../imageCrop'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
@@ -232,14 +233,34 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     fileInputRef.current?.click()
   }
 
-  /** processImageFile 之后统一的落地逻辑：写回元素内容，失败弹提示——
+  // 压缩前后对比提示（"已优化：3.2MB → 420KB"），选图/裁切确认之后短暂出现，
+  // 3 秒后自动消失——跟 saveStatus 是同一个"短暂反馈"模式，见 showSaveStatus
+  const [compressionToast, setCompressionToast] = useState<string | null>(null)
+  const compressionToastTimeoutRef = useRef<number | undefined>(undefined)
+  const showCompressionToast = (text: string) => {
+    setCompressionToast(text)
+    window.clearTimeout(compressionToastTimeoutRef.current)
+    compressionToastTimeoutRef.current = window.setTimeout(() => setCompressionToast(null), 3000)
+  }
+  useEffect(() => {
+    return () => window.clearTimeout(compressionToastTimeoutRef.current)
+  }, [])
+
+  /** processImageFile 之后统一的落地逻辑：写回元素内容、展示压缩前后对比、失败弹提示——
    *  直接选图（GIF）和裁切确认之后（其余格式）两条路径共用，不重复写 */
-  const applyProcessedImage = (targetId: string, file: File) => {
-    // processImageFile 负责校验大小（超过 2MB 弹提示）、等比缩放到最长边
-    // 不超过 1200px、转 base64——图片体积控制，见 src/imageProcessing.ts；
-    // GIF 会在其内部被识别出来直接跳过压缩，不受这里调用方式影响
-    processImageFile(file)
-      .then((dataUrl) => handleChange(targetId, { content: dataUrl }))
+  const applyProcessedImage = (targetId: string, file: File, purpose: ImagePurpose = 'canvas') => {
+    // processImageFile 负责校验大小（超过 2MB 弹提示）、按 purpose 等比缩放到
+    // 对应上限、转 base64——图片体积控制，见 src/imageProcessing.ts；GIF 会在
+    // 其内部被识别出来直接跳过压缩，不受这里传的 purpose 影响
+    processImageFile(file, purpose)
+      .then(({ dataUrl, originalBytes, compressedBytes }) => {
+        handleChange(targetId, { content: dataUrl })
+        // GIF 原样读取，压缩前后字节数相等，展示"已优化"没有信息量，跳过——
+        // 只在体积确实降下来时才提示，不是黑箱操作但也不无意义地刷屏
+        if (compressedBytes < originalBytes) {
+          showCompressionToast(`已优化：${formatBytes(originalBytes)} → ${formatBytes(compressedBytes)}`)
+        }
+      })
       .catch((err) => {
         console.warn('[CanvasModule] 图片处理失败:', err)
         // GIF 过大会 reject 一条明确的中文提示（processImageFile），直接透出给用户；
@@ -267,11 +288,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
 
   const handleCropCancel = () => setCropTarget(null)
 
-  const handleCropConfirm = (croppedFile: File) => {
+  const handleCropConfirm = (croppedFile: File, shape: CropShape) => {
     const targetId = cropTarget?.elementId
     setCropTarget(null)
     if (!targetId) return
-    applyProcessedImage(targetId, croppedFile)
+    // 圆形/正方形/任意形状通常是头像、图标这类小尺寸构图，矩形通常是更大的
+    // 项目配图，按用户选定的裁切形状粗略判断压缩用途，见 ImageCropModal 的注释
+    const purpose: ImagePurpose = shape === 'rect' ? 'canvas' : 'thumbnail'
+    applyProcessedImage(targetId, croppedFile, purpose)
   }
 
   // 编辑态下，点击覆盖层以外的任何地方都视为"点击空白处退出并保存"。
@@ -414,6 +438,11 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           <div className="flex-none text-xs text-gray-500">
             拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
           </div>
+          {/* 压缩前后对比提示，选图/裁切确认之后短暂出现——不是黑箱操作，
+              让用户知道图片体积发生了什么变化（第五轮） */}
+          {compressionToast && (
+            <div className="flex-none text-xs text-emerald-600">{compressionToast}</div>
+          )}
           {/* flex-wrap：窄屏下按钮排不下一整行时自动换行，而不是被截断或挤出模块边界
               （第四轮响应式要求的"编辑工具栏在窄屏下不被裁切"）；具体的最小触控
               尺寸留给第六轮统一核对（UX_REVIEW.md F7） */}

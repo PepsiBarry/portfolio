@@ -85,3 +85,6 @@
 
 - **GIF 动图**：`src/imageProcessing.ts` 按 `file.type` 分流——GIF 跳过 canvas 重绘/压缩流程（那条路径只能画出静止单帧），原样读取成 base64；体积控制靠硬性大小上限（画布图片元素 5MB、背景视频/GIF 20MB），超过直接拒绝，不像普通图片那样只提示不阻止。画布里的 GIF 图片元素额外有一个 `requestAnimationFrame` 循环持续重绘 Konva 图层，让画布跟着浏览器里持续播放的 `<img>` 一起动（`src/components/CanvasModule.tsx` 的 `EditableImage`）。
 - **裁切工具**：`src/components/ImageCropModal.tsx`，被"画布图片元素"和"更换背景 -> 图片"两处复用。支持圆形/正方形/矩形（拖拽调整）/任意形状（点击描点闭合多边形）四种裁切模式，90° 旋转，实时预览。GIF 全程跳过裁切（原因同上，canvas 会把动画拍扁）。几何计算在 `src/imageCrop.ts`，跟 UI 解耦。
+- **按用途区分压缩上限**：`processImageFile(file, purpose)` 的 `purpose` 是 `'thumbnail'`（头像、圆形/正方形/任意形状裁切结果，最长边上限 600px）或 `'canvas'`（画布大图、背景图，矩形裁切结果，上限 1200px，不传时默认这个）。裁切面板按用户选定的形状粗略推断 purpose（矩形 = canvas，其余 = thumbnail），背景图固定用 canvas（要铺满整个页面，分辨率不能太低）。
+- **压缩前后对比提示**：`processImageFile` 返回 `{ dataUrl, originalBytes, compressedBytes }`，体积确实降下来时 UI 上会短暂显示"已优化：3.2MB → 420KB"（`formatBytes` 格式化），不是黑箱操作。GIF 原样读取、前后字节数相等时不显示这条提示。
+- **WebP 优先**：`processImageFile` 内部会检测浏览器是否支持编码 WebP（用 `canvas.toDataURL('image/webp')` 直接测编码方向，比测试图解码更可靠），支持的话优先输出 WebP（同等画质体积比 JPEG 更小，也原生支持透明通道），不支持时 PNG 保留 PNG、其余转 JPEG。检测结果只测一次、缓存复用。

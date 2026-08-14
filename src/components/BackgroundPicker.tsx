@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { processImageFile } from '../imageProcessing'
+import { useEffect, useRef, useState } from 'react'
+import { processImageFile, formatBytes } from '../imageProcessing'
 import { processBackgroundMediaFile } from '../backgroundMedia'
 import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import ImageCropModal from './ImageCropModal'
@@ -52,12 +52,28 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
   // 不重复实现；背景图选完先裁切，确认之后才真正写进 background
   const [cropFile, setCropFile] = useState<File | null>(null)
   const [videoError, setVideoError] = useState<string | null>(null)
+  // 压缩前后对比提示，跟 CanvasModule 的 compressionToast 是同一个模式
+  const [compressionToast, setCompressionToast] = useState<string | null>(null)
+  const compressionToastTimeoutRef = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    return () => window.clearTimeout(compressionToastTimeoutRef.current)
+  }, [])
 
   const applyBackgroundImage = (file: File) => {
-    // 复用画布图片元素同一套压缩逻辑：校验大小、等比缩放到最长边 1200px；
-    // GIF 会在内部被识别出来跳过压缩，原样保留动画
-    processImageFile(file)
-      .then((dataUrl) => onChange({ type: 'image', value: dataUrl }))
+    // 复用画布图片元素同一套压缩逻辑：校验大小、等比缩放。背景图不管是否
+    // 裁切过都按 'canvas' 用途处理（保留 1200px 上限），跟头像/裁切小图
+    // 的 'thumbnail' 用途区分开——背景要铺满整个页面，分辨率太低会糊，
+    // 不像头像那样显示尺寸本来就小（第五轮）。GIF 会在内部被识别出来
+    // 跳过压缩，原样保留动画
+    processImageFile(file, 'canvas')
+      .then(({ dataUrl, originalBytes, compressedBytes }) => {
+        onChange({ type: 'image', value: dataUrl })
+        if (compressedBytes < originalBytes) {
+          setCompressionToast(`已优化：${formatBytes(originalBytes)} → ${formatBytes(compressedBytes)}`)
+          window.clearTimeout(compressionToastTimeoutRef.current)
+          compressionToastTimeoutRef.current = window.setTimeout(() => setCompressionToast(null), 3000)
+        }
+      })
       .catch((err) => {
         console.warn('[BackgroundPicker] 背景图片处理失败:', err)
         window.alert(err instanceof Error && err.message ? err.message : '背景图片处理失败，请换一张图片试试。')
@@ -139,6 +155,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
       {tab === 'image' && (
         <div>
           <div className="mb-1 text-xs text-gray-500">静态图片/GIF，铺满页面居中显示</div>
+          {compressionToast && <div className="mb-1.5 text-xs text-emerald-600">{compressionToast}</div>}
           <button
             type="button"
             onClick={() => imageInputRef.current?.click()}

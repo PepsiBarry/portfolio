@@ -31,9 +31,14 @@ interface ImageCropModalProps {
    *  背景图偏好矩形），由调用方按场景传入，用户随时可以在面板里自己切换 */
   defaultShape?: CropShape
   onCancel: () => void
-  /** 用户点击"确认裁切"后回调，产出的是裁好的图片文件（PNG，可能带透明通道），
-   *  调用方拿到后自己决定怎么接入后续的压缩流程 */
-  onConfirm: (file: File) => void
+  /**
+   * 用户点击"确认裁切"后回调，产出的是裁好的图片文件（PNG，可能带透明通道）
+   * 和用户最终选定的形状，调用方拿到后自己决定怎么接入后续的压缩流程——
+   * 圆形/正方形/任意形状通常是头像、图标这类小尺寸构图，矩形通常是更大的
+   * 项目配图/背景图，第五轮起 processImageFile 会按这个形状粗略判断压缩
+   * 用途（'thumbnail' vs 'canvas'，见调用处），不需要调用方自己再猜一遍。
+   */
+  onConfirm: (file: File, shape: CropShape) => void
 }
 
 type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se' | null
@@ -193,7 +198,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
         setError('裁切失败，请重试。')
         return
       }
-      onConfirm(new File([blob], file.name.replace(/\.\w+$/, '') + '-cropped.png', { type: 'image/png' }))
+      onConfirm(new File([blob], file.name.replace(/\.\w+$/, '') + '-cropped.png', { type: 'image/png' }), shape)
     }, 'image/png')
   }
 
