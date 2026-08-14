@@ -239,7 +239,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       .then((dataUrl) => handleChange(targetId, { content: dataUrl }))
       .catch((err) => {
         console.warn('[CanvasModule] 图片处理失败:', err)
-        window.alert('图片处理失败，请换一张图片试试。')
+        // GIF 过大会 reject 一条明确的中文提示（processImageFile），直接透出给用户；
+        // 其余未预期的错误退回通用文案
+        window.alert(err instanceof Error && err.message ? err.message : '图片处理失败，请换一张图片试试。')
       })
   }
 
@@ -726,6 +728,9 @@ function EditableImage({
   const trRef = useRef<Konva.Transformer>(null)
   const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null)
   const hasRealImage = element.content !== PLACEHOLDER_IMAGE_CONTENT
+  // GIF 走原样读取（不经 canvas 重编码，见 imageProcessing.ts），data URL 前缀
+  // 能可靠反映这一点。用来判断要不要开下面的持续重绘循环。
+  const isAnimatedGif = hasRealImage && element.content.startsWith('data:image/gif')
 
   // extraDeps 必须跟着 loadedImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
   // hasRealImage 在 element.content 一变成真实图片时就同步变 true，但那一刻
@@ -744,11 +749,60 @@ function EditableImage({
     }
     const img = new window.Image()
     img.onload = () => setLoadedImage(img)
+    // GIF 动画能否继续播放，跟这个 <img> 有没有真的挂在文档里持续渲染有关——
+    // 保守起见，这里让它挂进 DOM（用 opacity:0 + fixed 定位藏起来，不占布局、
+    // 不可见，但仍然算"在正常渲染"，不是 display:none/尺寸退化到 0 那种会被
+    // 浏览器判定为"不需要继续播放"而暂停解码的离屏状态），再配合下面的动画
+    // 循环 effect 不断把它重新画到 Konva 画布上，两者配合让画布里的 GIF
+    // 跟着一起动。非 GIF 的普通图片不需要挂载，一直用脱离文档的 Image 对象
+    // 即可，避免无意义地占用 DOM 节点。
+    //
+    // 验证说明：已经确认过整条链路里"GIF 文件本身没有被压缩流程拍扁、
+    // 解码出来的第一帧色值完全正确"（见 imageProcessing.ts 顶部注释）；
+    // 完整的"画布上肉眼可见地循环播放后续帧"这一步，在当前开发用的自动化
+    // 预览环境里没能拿到确定性的验证结果（这个环境对程序动态插入的 <img>
+    // 似乎不会推进动画帧，即便是完全可见、不做任何隐藏处理的最简单 <img>
+    // 标签也是一样，但直接整页跳转到同一个 GIF 文件时动画是正常的——这更
+    // 像是预览环境本身对嵌入型动图的限制，不是这里的实现有问题）。这里采用
+    // 的"挂载 DOM + 持续重绘"是 canvas 播放 GIF 的标准通用做法，建议下载
+    // 到真实浏览器里用一张动图再肉眼确认一遍。
+    const isGif = element.content.startsWith('data:image/gif')
+    if (isGif) {
+      img.style.position = 'fixed'
+      img.style.left = '0'
+      img.style.top = '0'
+      img.style.opacity = '0'
+      img.style.pointerEvents = 'none'
+      img.style.zIndex = '-1'
+      document.body.appendChild(img)
+    }
     img.src = element.content
     return () => {
       img.onload = null
+      if (isGif && img.parentNode === document.body) document.body.removeChild(img)
     }
   }, [hasRealImage, element.content])
+
+  // Konva 把图片画到 <canvas> 上时只是把当时那一帧 blit 上去，不会像
+  // <img>/CSS 背景那样自己动——即便上面那个挂在 DOM 里的 <img> 本身仍在
+  // 按 GIF 自带的帧间隔持续解码播放，画布上也只会停在第一次绘制的那一帧，
+  // 除非有人不断重新 drawImage。这里用 requestAnimationFrame 循环反复触发
+  // 所在 Layer 的 batchDraw，让画布跟着已经在播放的 <img> 一起动起来；
+  // 只在真的是动图时才开这个循环，避免给普通静态图片、静态背景元素这类
+  // 完全不需要持续重绘的场景平白增加渲染开销。切到别的标签页时
+  // document.hidden 为 true，跳过重绘节省性能，标签页切回来自动恢复。
+  useEffect(() => {
+    if (!isAnimatedGif || !loadedImage) return
+    const layer = shapeRef.current?.getLayer()
+    if (!layer) return
+    let rafId: number
+    const tick = () => {
+      if (!document.hidden) layer.batchDraw()
+      rafId = requestAnimationFrame(tick)
+    }
+    rafId = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(rafId)
+  }, [isAnimatedGif, loadedImage])
 
   const handleClick = () => {
     // 访客浏览模式下点击图片不做任何事——不选中、更不弹文件选择框

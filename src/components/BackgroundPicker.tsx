@@ -42,7 +42,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
       .then((dataUrl) => onChange({ type: 'image', value: dataUrl }))
       .catch((err) => {
         console.warn('[BackgroundPicker] 背景图片处理失败:', err)
-        window.alert('背景图片处理失败，请换一张图片试试。')
+        window.alert(err instanceof Error && err.message ? err.message : '背景图片处理失败，请换一张图片试试。')
       })
   }
 
