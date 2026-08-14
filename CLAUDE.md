@@ -58,9 +58,21 @@
 ```
 
 - `type: "color"` 时 `value` 是十六进制颜色值（比如 `"#f5f5f5"`），直接设成页面背景色。
-- `type: "image"` 时 `value` 是图片的 base64 data URL，以 `cover` 方式铺满页面、居中显示、不重复平铺。
-- 只支持纯色和静态图片这两种，**不支持视频/动画类的"动态背景"**——这是有意的范围边界，不是遗漏，动态背景是后续独立需求。
+- `type: "image"` 时 `value` 是图片（含 GIF）的 base64 data URL，以 `cover` 方式铺满页面、居中显示、不重复平铺。
+- `type: "animated"` 时 `value` 是预设动画背景的 id（渐变流动/几何漂浮/极光/波浪/粒子飘浮，见 `src/backgroundPresets.ts` 和 `src/components/AnimatedBackground.tsx`），纯代码生成，不存储媒体数据。自动遵循系统 `prefers-reduced-motion`（开启时降级成静止画面）；标签页切到后台时暂停动画，不空耗性能。
+- `type: "video"` 时 `value` 是用户上传的视频或 GIF 的 base64 data URL（`src/backgroundMedia.ts` 处理，20MB 硬上限，不做转码压缩），视频用 `<video autoplay loop muted playsInline>` 铺满页面播放，GIF 走 CSS 背景图（浏览器原生动画）。
 
-编辑模式下（`?edit=1`）页面顶部"导出配置"按钮旁边有一个"🎨 更换背景"入口：点开会弹出一个面板，可以点选 8 个预设纯色色块之一，或者点"上传图片"选一张本地图片当背景（复用画布图片元素同一套压缩逻辑——超过 2MB 会提示一下但不阻止，写入前统一按最长边不超过 1200px 等比缩放，PNG 保留 PNG 格式、其他格式转成 JPEG 进一步压缩体积）。选好之后背景立即生效，不需要额外点"保存"，跟着下一次"导出配置"一起写进下载的 `profile.json`。
+编辑模式下（`?edit=1`）页面顶部"导出配置"按钮旁边有一个"🎨 更换背景"入口：点开的面板按类型分 4 个 tab（纯色 / 图片 / 动画 / 视频）：
+- **纯色**：点选 8 个预设色块之一。
+- **图片**：上传本地图片（GIF 除外）会先弹出裁切面板（`src/components/ImageCropModal.tsx`，跟画布图片元素共用同一个组件——圆形/正方形/矩形/任意形状四种裁切模式 + 90° 旋转 + 实时预览），确认裁切后才走图片压缩流程（复用画布图片元素同一套压缩逻辑：超过 2MB 会提示一下但不阻止，写入前统一按最长边不超过 1200px 等比缩放，PNG 保留 PNG 格式、其他格式转成 JPEG 进一步压缩体积）。GIF 会跳过裁切和压缩，原样读取保留动画（原理见下一节）。
+- **动画**：点选一个预设动画背景。
+- **视频**：上传本地视频或 GIF 文件（20MB 以内），原样读取不压缩。
+
+选好之后背景立即生效，不需要额外点"保存"，跟着下一次"导出配置"一起写进下载的 `profile.json`。
 
 如果不想用编辑面板，也可以直接手改 `config/profile.json` 里的 `background` 字段（比如一开始 fork 项目时就想定好背景色，不想通过 UI 操作一遍）。
+
+## 图片处理（已实现）
+
+- **GIF 动图**：`src/imageProcessing.ts` 按 `file.type` 分流——GIF 跳过 canvas 重绘/压缩流程（那条路径只能画出静止单帧），原样读取成 base64；体积控制靠硬性大小上限（画布图片元素 5MB、背景视频/GIF 20MB），超过直接拒绝，不像普通图片那样只提示不阻止。画布里的 GIF 图片元素额外有一个 `requestAnimationFrame` 循环持续重绘 Konva 图层，让画布跟着浏览器里持续播放的 `<img>` 一起动（`src/components/CanvasModule.tsx` 的 `EditableImage`）。
+- **裁切工具**：`src/components/ImageCropModal.tsx`，被"画布图片元素"和"更换背景 -> 图片"两处复用。支持圆形/正方形/矩形（拖拽调整）/任意形状（点击描点闭合多边形）四种裁切模式，90° 旋转，实时预览。GIF 全程跳过裁切（原因同上，canvas 会把动画拍扁）。几何计算在 `src/imageCrop.ts`，跟 UI 解耦。

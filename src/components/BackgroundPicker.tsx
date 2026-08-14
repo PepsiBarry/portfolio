@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react'
 import { processImageFile } from '../imageProcessing'
+import { processBackgroundMediaFile } from '../backgroundMedia'
+import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import ImageCropModal from './ImageCropModal'
 import type { ProfileBackground } from '../types'
 
 /**
- * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。只做两件事——
- * 选一个预设纯色，或者上传一张图片当背景。按需求明确的范围边界，本轮
- * 不做完整的颜色选择器（只给 8 个预设色块点选），也不做动态背景（视频/
- * 动画），这两点都是有意的简化，不是遗漏。
+ * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。四种背景类型
+ * 分 4 个 tab 展示（纯色 / 图片 / 动画 / 视频），不挤成一坨——每种类型
+ * 的可选项数量、交互方式都不一样（点选色块 / 上传+裁切 / 点选预设 /
+ * 上传文件），放进各自的 tab 里比一次性全部平铺更清楚。
  *
  * 没有做"点击面板外关闭"，只给了一个明确的"关闭"按钮——不需要额外的
- * document 级点击监听，面板本身内容也很少，够用。
+ * document 级点击监听，面板本身内容也不算多，够用。
  */
 
 /** 8 个预设背景色，覆盖浅色/深色/几个常见强调色，不做完整调色板 */
@@ -25,6 +27,15 @@ const PRESET_COLORS = [
   '#fef3c7',
 ]
 
+type Tab = 'color' | 'image' | 'animated' | 'video'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'color', label: '纯色' },
+  { id: 'image', label: '图片' },
+  { id: 'animated', label: '动画' },
+  { id: 'video', label: '视频' },
+]
+
 interface BackgroundPickerProps {
   background: ProfileBackground
   onChange: (background: ProfileBackground) => void
@@ -32,10 +43,15 @@ interface BackgroundPickerProps {
 }
 
 export default function BackgroundPicker({ background, onChange, onClose }: BackgroundPickerProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  // 打开面板时默认停在跟当前背景类型一致的 tab，而不是总是回到"纯色"——
+  // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab
+  const [tab, setTab] = useState<Tab>(background.type)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const videoInputRef = useRef<HTMLInputElement>(null)
   // 跟 CanvasModule 的图片元素共用同一个裁切面板组件（src/components/ImageCropModal.tsx），
   // 不重复实现；背景图选完先裁切，确认之后才真正写进 background
   const [cropFile, setCropFile] = useState<File | null>(null)
+  const [videoError, setVideoError] = useState<string | null>(null)
 
   const applyBackgroundImage = (file: File) => {
     // 复用画布图片元素同一套压缩逻辑：校验大小、等比缩放到最长边 1200px；
@@ -48,7 +64,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
       })
   }
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
@@ -66,52 +82,120 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
     applyBackgroundImage(croppedFile)
   }
 
+  const handleVideoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setVideoError(null)
+    processBackgroundMediaFile(file)
+      .then((dataUrl) => onChange({ type: 'video', value: dataUrl }))
+      .catch((err) => {
+        console.warn('[BackgroundPicker] 背景视频处理失败:', err)
+        setVideoError(err instanceof Error && err.message ? err.message : '视频处理失败，请换一个文件试试。')
+      })
+  }
+
   return (
-    <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-lg border border-gray-300 bg-white p-3 shadow-lg">
+    <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-gray-300 bg-white p-3 shadow-lg">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-medium text-gray-700">更换背景</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-xs text-gray-400 hover:text-gray-600"
-        >
+        <button type="button" onClick={onClose} className="text-xs text-gray-400 hover:text-gray-600">
           关闭
         </button>
       </div>
 
-      <div className="mb-1 text-xs text-gray-500">纯色</div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {PRESET_COLORS.map((color) => (
+      <div className="mb-3 flex gap-1 border-b border-gray-200">
+        {TABS.map((t) => (
           <button
-            key={color}
+            key={t.id}
             type="button"
-            onClick={() => onChange({ type: 'color', value: color })}
-            title={color}
-            className={`h-7 w-7 rounded border-2 ${
-              background.type === 'color' && background.value === color
-                ? 'border-blue-500'
-                : 'border-gray-200'
+            onClick={() => setTab(t.id)}
+            className={`min-h-[36px] flex-1 border-b-2 px-2 py-1.5 text-xs ${
+              tab === t.id ? 'border-blue-500 font-medium text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
-            style={{ backgroundColor: color }}
-          />
+          >
+            {t.label}
+          </button>
         ))}
       </div>
 
-      <div className="mb-1 text-xs text-gray-500">图片（静态图/GIF，不支持视频背景）</div>
-      <button
-        type="button"
-        onClick={() => fileInputRef.current?.click()}
-        className="w-full rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
-      >
-        {background.type === 'image' ? '重新上传图片' : '上传图片'}
-      </button>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleFileSelected}
-        className="hidden"
-      />
+      {tab === 'color' && (
+        <div className="flex flex-wrap gap-2">
+          {PRESET_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              onClick={() => onChange({ type: 'color', value: color })}
+              title={color}
+              className={`h-8 w-8 rounded border-2 ${
+                background.type === 'color' && background.value === color ? 'border-blue-500' : 'border-gray-200'
+              }`}
+              style={{ backgroundColor: color }}
+            />
+          ))}
+        </div>
+      )}
+
+      {tab === 'image' && (
+        <div>
+          <div className="mb-1 text-xs text-gray-500">静态图片/GIF，铺满页面居中显示</div>
+          <button
+            type="button"
+            onClick={() => imageInputRef.current?.click()}
+            className="min-h-[44px] w-full rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+          >
+            {background.type === 'image' ? '重新上传图片' : '上传图片'}
+          </button>
+          <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelected} className="hidden" />
+        </div>
+      )}
+
+      {tab === 'animated' && (
+        <div>
+          <div className="mb-1.5 text-xs text-gray-500">代码生成的动画背景，自动遵循系统"减少动态效果"设置</div>
+          <div className="grid grid-cols-3 gap-2">
+            {ANIMATED_BACKGROUND_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onChange({ type: 'animated', value: preset.id })}
+                className={`flex flex-col items-center gap-1 rounded border-2 p-1 text-[11px] ${
+                  background.type === 'animated' && background.value === preset.id
+                    ? 'border-blue-500'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                <span className="h-10 w-full rounded" style={{ background: preset.swatch }} />
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'video' && (
+        <div>
+          <div className="mb-1 text-xs text-gray-500">
+            上传视频或 GIF 当背景，铺满页面自动循环播放，20MB 以内
+          </div>
+          {videoError && <div className="mb-1.5 rounded bg-red-50 px-2 py-1 text-xs text-red-600">{videoError}</div>}
+          <button
+            type="button"
+            onClick={() => videoInputRef.current?.click()}
+            className="min-h-[44px] w-full rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+          >
+            {background.type === 'video' ? '重新上传视频/GIF' : '上传视频/GIF'}
+          </button>
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/*,image/gif"
+            onChange={handleVideoSelected}
+            className="hidden"
+          />
+        </div>
+      )}
+
       {cropFile && (
         <ImageCropModal
           file={cropFile}

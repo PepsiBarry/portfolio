@@ -5,6 +5,8 @@ import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
 import GridCanvasModule from './components/GridCanvasModule'
 import BackgroundPicker from './components/BackgroundPicker'
+import AnimatedBackground from './components/AnimatedBackground'
+import VideoBackground from './components/VideoBackground'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
@@ -141,9 +143,11 @@ function toRglLayout(modules: LayoutModuleConfig[]) {
 }
 
 /**
- * profileData.background 转成页面最外层容器要用的内联样式。
- * type=color：直接设 background-color；
- * type=image：cover 铺满 + 居中 + 不重复平铺。
+ * profileData.background 转成页面最外层容器要用的内联样式。只处理
+ * "纯色"和"静态图片"这两种能直接用 CSS 属性表达的情况；"预设动画"和
+ * "上传视频"这两种需要渲染真实 DOM 节点（canvas/video/多层 div），
+ * 不是几个内联样式属性能表达的，交给 renderBackgroundLayer 处理，
+ * 这里对它们统一返回空对象（透明，让下面渲染的背景层透出来）。
  * value 为空字符串（比如还没选过背景图就切到 image 类型，理论上不会
  * 发生，但防御一下）时回退成白色，不留下一片没有背景色/背景图的区域。
  */
@@ -156,7 +160,23 @@ function backgroundStyle(background: ProfileBackground): React.CSSProperties {
       backgroundRepeat: 'no-repeat',
     }
   }
+  if (background.type === 'animated' || background.type === 'video') {
+    return {}
+  }
   return { backgroundColor: background.value || '#ffffff' }
+}
+
+/** "预设动画"/"上传视频" 这两种背景需要渲染真实 DOM 节点（fixed 铺满整个视口，
+ *  层级在所有内容之下），跟 backgroundStyle 的内联样式是互补关系，不是替代——
+ *  纯色/图片这两种此处返回 null，什么都不额外渲染，靠 backgroundStyle 就够了 */
+function renderBackgroundLayer(background: ProfileBackground): React.ReactNode {
+  if (background.type === 'animated' && background.value) {
+    return <AnimatedBackground presetId={background.value} />
+  }
+  if (background.type === 'video' && background.value) {
+    return <VideoBackground src={background.value} />
+  }
+  return null
 }
 
 /** 触发浏览器下载一个 JSON 文件；用 Blob + 临时 <a download> 实现，不依赖任何第三方库 */
@@ -231,6 +251,7 @@ function App() {
   return (
     // 页面最外层容器——包裹所有网格模块的那一层，读 profileData.background 设置背景样式
     <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10" style={backgroundStyle(profileData.background)}>
+      {renderBackgroundLayer(profileData.background)}
       <div className="flex w-full max-w-[960px] items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{profileData.name} 的作品集</h1>
         {isEditMode && (

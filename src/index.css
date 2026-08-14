@@ -1,1 +1,152 @@
 @import 'tailwindcss';
+
+/*
+ * ===== 预设动画背景 =====
+ * 见 src/components/AnimatedBackground.tsx。这里只放"纯 CSS 能做到"的几款
+ * （渐变流动 / 几何漂浮 / 极光 / 波浪），性能开销小；"粒子飘浮"那一款
+ * CSS 做不到自然的随机漂移效果，用 canvas + requestAnimationFrame 实现，
+ * 逻辑都在组件里，不需要额外的 CSS。
+ *
+ * 两条全局规则：
+ * 1. prefers-reduced-motion: reduce 时全部降级成静止画面——用户在系统里
+ *    开了"减少动态效果"，这里必须尊重，不能自作主张继续播放。
+ * 2. 标签页切到后台时（document.hidden）暂停，避免看不见还在空耗性能——
+ *    这里没法用纯 CSS 判断"标签页是否可见"，由 AnimatedBackground 组件
+ *    监听 visibilitychange 事件，往外层容器上加/去掉 .bg-anim-paused
+ *    这个 class，配合下面的 animation-play-state 规则实现暂停/恢复。
+ */
+
+.bg-anim-paused * {
+  animation-play-state: paused !important;
+}
+
+/* 渐变流动 */
+@keyframes bg-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+.bg-anim-gradient-flow {
+  background: linear-gradient(120deg, #a8edea, #c7d2fe, #fbcfe8, #a8edea);
+  background-size: 300% 300%;
+  animation: bg-gradient-flow 18s ease-in-out infinite;
+}
+
+/* 几何漂浮：几个大而模糊的色块缓慢平移/缩放 */
+.bg-anim-shapes {
+  background: #eef2ff;
+}
+.bg-anim-shapes .shape {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(50px);
+  opacity: 0.55;
+}
+.bg-anim-shapes .shape-1 {
+  width: 280px;
+  height: 280px;
+  background: #c7d2fe;
+  top: -60px;
+  left: -40px;
+  animation: bg-shape-float-a 15s ease-in-out infinite;
+}
+.bg-anim-shapes .shape-2 {
+  width: 340px;
+  height: 340px;
+  background: #fbcfe8;
+  bottom: -90px;
+  right: -60px;
+  animation: bg-shape-float-b 17s ease-in-out infinite;
+}
+.bg-anim-shapes .shape-3 {
+  width: 220px;
+  height: 220px;
+  background: #bae6fd;
+  top: 45%;
+  left: 55%;
+  animation: bg-shape-float-a 20s ease-in-out infinite reverse;
+}
+@keyframes bg-shape-float-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(40px, -30px) scale(1.15);
+  }
+}
+@keyframes bg-shape-float-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-50px, 40px) scale(0.9);
+  }
+}
+
+/* 极光：几片叠加的模糊径向渐变缓慢旋转/平移 */
+.bg-anim-aurora {
+  background: #0f172a;
+}
+.bg-anim-aurora .layer {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse at 30% 30%, rgba(94, 234, 212, 0.5), transparent 60%),
+    radial-gradient(ellipse at 70% 60%, rgba(129, 140, 248, 0.5), transparent 60%),
+    radial-gradient(ellipse at 40% 80%, rgba(244, 114, 182, 0.35), transparent 60%);
+  filter: blur(60px);
+  animation: bg-aurora-drift 22s ease-in-out infinite;
+}
+@keyframes bg-aurora-drift {
+  0% {
+    transform: translateX(-8%) rotate(0deg);
+  }
+  50% {
+    transform: translateX(8%) rotate(6deg);
+  }
+  100% {
+    transform: translateX(-8%) rotate(0deg);
+  }
+}
+
+/* 波浪：一条 SVG 波浪水平循环滚动 */
+.bg-anim-waves {
+  background: #e0f2fe;
+}
+.bg-anim-waves .wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 45%;
+  opacity: 0.6;
+  background-repeat: repeat-x;
+  background-size: 800px 100%;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='120' viewBox='0 0 800 120'><path d='M0 60 C 100 0 200 120 300 60 C 400 0 500 120 600 60 C 700 0 800 120 800 60 L800 120 L0 120 Z' fill='%2338bdf8'/></svg>");
+  animation: bg-wave-scroll 20s linear infinite;
+}
+@keyframes bg-wave-scroll {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -800px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-anim-gradient-flow,
+  .bg-anim-shapes .shape,
+  .bg-anim-aurora .layer,
+  .bg-anim-waves .wave {
+    animation: none !important;
+  }
+}

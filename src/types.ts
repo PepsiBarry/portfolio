@@ -35,15 +35,20 @@ export const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
 
 /**
- * 网站背景：纯色或静态图片两种，本轮明确不做的范围边界——不支持视频/
- * 动画这类"动态背景"，那是后续独立需求。
- * type 为 "color" 时 value 是十六进制颜色值（比如 "#f5f5f5"）；
- * type 为 "image" 时 value 是图片的 base64 data URL（写入前已经过
- * src/imageProcessing.ts 的大小校验 + 等比缩放，跟画布图片元素共用
- * 同一份压缩逻辑）。
+ * 网站背景：纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）四种。
+ * - type "color"：value 是十六进制颜色值（比如 "#f5f5f5"）。
+ * - type "image"：value 是图片的 base64 data URL（写入前已经过
+ *   src/imageProcessing.ts 的大小校验 + 等比缩放，跟画布图片元素共用
+ *   同一份压缩逻辑）。
+ * - type "animated"：value 是预设动画背景的 id（见
+ *   src/components/AnimatedBackground.tsx 的 ANIMATED_BACKGROUND_PRESETS），
+ *   纯代码生成，不存储任何媒体数据。
+ * - type "video"：value 是用户上传的视频或 GIF 的 base64 data URL（写入前
+ *   经过 src/backgroundMedia.ts 的大小校验，不做转码压缩——视频转码在
+ *   纯前端场景下代价太高，只靠硬性大小上限控制体积，见该文件注释）。
  */
 export interface ProfileBackground {
-  type: 'color' | 'image'
+  type: 'color' | 'image' | 'animated' | 'video'
   value: string
 }
 
