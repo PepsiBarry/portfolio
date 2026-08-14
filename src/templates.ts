@@ -28,10 +28,19 @@ import {
   type ProfileSeed,
 } from './types'
 
-/** 模板设计基准的画布宽高，所有模板的坐标都应该落在 [0, CANVAS_DESIGN_WIDTH] x
- *  [0, CANVAS_DESIGN_HEIGHT] 范围内（留一点边距，不要贴边）。 */
-const CANVAS_DESIGN_WIDTH = 440
-const CANVAS_DESIGN_HEIGHT = 260
+/**
+ * 模板设计基准的画布宽高，所有模板的坐标都应该落在 [0, CANVAS_DESIGN_WIDTH] x
+ * [0, CANVAS_DESIGN_HEIGHT] 范围内（留一点边距，不要贴边）。
+ *
+ * 导出给 CanvasModule.tsx 直接复用（第四轮响应式改造起，Konva Stage 固定用
+ * 这个尺寸渲染，不再跟随容器动态拉伸；容器实际尺寸通过 CSS transform:scale()
+ * 整体缩放显示，缩放比例=容器实际宽度/CANVAS_DESIGN_WIDTH，元素坐标本身
+ * 永远不变）——两处永远用同一份常量，不允许分别硬编码各自的数字再手动保持
+ * 同步，这正是 UX_REVIEW.md F9/F10 想解决的"模板设计画布和实际画布对不上"
+ * 问题的根治方案：不是让两个数字凑巧相等，而是从架构上让它们不可能不相等。
+ */
+export const CANVAS_DESIGN_WIDTH = 440
+export const CANVAS_DESIGN_HEIGHT = 260
 
 /** 统一的左/上边距，以及从设计画布尺寸推出来的"安全区"，模板里的坐标基本都从这几个值算，
  *  不再各自硬编码一遍——以后要整体调紧/放松间距，改这几个数就行。 */

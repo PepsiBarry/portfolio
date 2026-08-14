@@ -72,6 +72,15 @@
 
 如果不想用编辑面板，也可以直接手改 `config/profile.json` 里的 `background` 字段（比如一开始 fork 项目时就想定好背景色，不想通过 UI 操作一遍）。
 
+## 响应式适配（已实现）
+
+断点分三档：手机（<768px）、平板（768-1024px）、桌面（>1024px），对应 `App.tsx` 里 `<ResponsiveGridLayout>`（`react-grid-layout` 的 `Responsive` + `WidthProvider`）的列数 12 / 6 / 2。设计原则是"整体等比缩放"而不是"元素级重排"：
+
+- **网格层面**：只有桌面断点（`lg`）的模块位置/尺寸是 `config/layout.json` 里存的、可拖拽调整的真值；平板（两个一排）和手机（纵向堆叠）断点的布局是从桌面布局按顺序算法派生出来的（`App.tsx` 的 `buildStackedLayout`），不单独存一份，也不允许在这两个断点上拖拽——编辑网格位置统一回桌面断点做。
+- **模块内部**：`CanvasModule.tsx` 里 Konva Stage 固定按 `templates.ts` 的 `CANVAS_DESIGN_WIDTH`/`CANVAS_DESIGN_HEIGHT` 渲染，元素坐标永远在这个坐标系里，不随容器变化重新计算；外层用 `ResizeObserver` 量容器实际宽度，换算出 `scale = min(1, 容器宽度 / CANVAS_DESIGN_WIDTH)`，用 CSS `transform: scale()` 整体缩小显示（只缩小不放大）。这样任何断点/任何容器宽度拿到的都是内部相对位置不变的同一份"画作"。
+
+全局间距/字号/按钮尺寸用 Tailwind 的 `sm:` 前缀做了基础响应式收紧（页面外边距、标题字号、顶部工具栏按钮），编辑模式工具栏在窄屏下会自动换行，不会被裁切或挤出屏幕。
+
 ## 图片处理（已实现）
 
 - **GIF 动图**：`src/imageProcessing.ts` 按 `file.type` 分流——GIF 跳过 canvas 重绘/压缩流程（那条路径只能画出静止单帧），原样读取成 base64；体积控制靠硬性大小上限（画布图片元素 5MB、背景视频/GIF 20MB），超过直接拒绝，不像普通图片那样只提示不阻止。画布里的 GIF 图片元素额外有一个 `requestAnimationFrame` 循环持续重绘 Konva 图层，让画布跟着浏览器里持续播放的 `<img>` 一起动（`src/components/CanvasModule.tsx` 的 `EditableImage`）。

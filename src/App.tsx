@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import GridLayout, { WidthProvider } from 'react-grid-layout'
+import { Responsive, WidthProvider } from 'react-grid-layout'
 import type { Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
@@ -52,10 +52,13 @@ import type {
  * 锁定成只读展示，具体每一处怎么锁的见 CanvasModule.tsx 和
  * GridCanvasModule.tsx 里的注释。
  *
- * 还没做的事（见 TEMPLATE_SYSTEM_SUMMARY.md / SESSION_SUMMARY.md）：
- *   - 真正的响应式断点（窄屏下减少列数、模块纵向堆叠），这里只是用
- *     WidthProvider 让网格宽度不再写死、跟着视口收缩（UX_REVIEW.md F11），
- *     列数还是固定 12 列不变
+ * 响应式断点（第四轮起，见 CLAUDE.md）：手机（<768px）/ 平板（768-1024px）/
+ * 桌面（>1024px）三档，用 react-grid-layout 的 <Responsive> + WidthProvider
+ * 实现，列数按断点从 12 降到 6 再降到 2，窄屏下模块纵向堆叠。只有桌面断点
+ * （lg）的位置/尺寸是 layout.json 里存的、可拖拽调整的"真值"；平板/手机
+ * 断点的布局是从桌面布局按顺序算法派生出来的（buildStackedLayout），不
+ * 单独存一份，也不允许在这两个断点上拖拽调整——原因见 buildStackedLayout
+ * 上面的注释。
  */
 
 /** 站主编辑模式的判定：URL 带 ?edit=1。纯前端静态站点，没有登录态/权限
@@ -65,14 +68,25 @@ import type {
 function getIsEditMode(): boolean {
   return new URLSearchParams(window.location.search).get('edit') === '1'
 }
-const GRID_COLS = 12
 const ROW_HEIGHT = 40
 /** 网格的宽度上限：宽屏下不会比这个更宽；窄屏下由 WidthProvider 量出容器
  *  实际宽度（受下面包裹 div 的 maxWidth 内联样式约束）自动收缩，不再是
  *  写死的常量 */
 const GRID_MAX_WIDTH = 960
 
-const ResponsiveWidthGridLayout = WidthProvider(GridLayout)
+/**
+ * 三档断点的下边界（px）和对应列数——手机 <768、平板 768~1024、桌面 >1024，
+ * 跟 CLAUDE.md 描述的三档对应。react-grid-layout 的 <Responsive> 判定断点用的
+ * 是"网格容器实际测量宽度"（WidthProvider 量出来的），不是 window.innerWidth——
+ * 网格容器外面还包了一层左右 padding（页面最外层容器的 sm:px-4，视口 ≥640px
+ * 时左右各 16px），容器宽度天然比视口窄 32px。这里直接把两个分界线各减 32，
+ * 让"容器宽度落在哪个断点"和"视口宽度落在哪个断点"基本对得上，不然纯按
+ * 768/1024 配置，实际断点切换的视口宽度会比文档写的数字提前 32px，跟
+ * CLAUDE.md 描述的分界产生偏差。 */
+const GRID_BREAKPOINTS = { lg: 1024 - 32, md: 768 - 32, sm: 0 }
+const GRID_COLS = { lg: 12, md: 6, sm: 2 }
+
+const ResponsiveGridLayout = WidthProvider(Responsive)
 
 interface LayoutModuleConfig {
   moduleId: string
@@ -127,8 +141,8 @@ function labelFor(mod: LayoutModuleConfig, seed: ContentSeed): string {
   }
 }
 
-/** layoutModules（App state）转成 react-grid-layout 要的 layout 数组格式，尺寸约束读注册表 */
-function toRglLayout(modules: LayoutModuleConfig[]) {
+/** layoutModules（App state）转成桌面断点（lg）要的 layout 数组格式，尺寸约束读注册表 */
+function toLgLayout(modules: LayoutModuleConfig[]): Layout[] {
   return modules.map((mod) => ({
     i: mod.moduleId,
     x: mod.x,
@@ -140,6 +154,50 @@ function toRglLayout(modules: LayoutModuleConfig[]) {
     minH: canvasConstraints.minH,
     maxH: canvasConstraints.maxH,
   }))
+}
+
+/**
+ * 平板/手机断点的布局不是存量数据，而是从桌面布局（按 y 再按 x 排序，
+ * 大致还原视觉阅读顺序）按 perRow 个一组纵向堆叠算出来的：每组内的模块
+ * 平分这一档的列数，组与组之间垂直排开，不会有任何重叠——这是"整体等比
+ * 缩放"方案里"网格怎么摆"这一半（另一半是 CanvasModule 内部的 CSS
+ * transform: scale()，见 templates.ts/CanvasModule.tsx 顶部注释）。
+ *
+ * 之所以不允许在这两个断点上拖拽调整、也不单独存一份 md/sm 的 x/y/w/h——
+ * 一是 config/layout.json 的 schema 目前只有一组坐标，为响应式加三套坐标
+ * 是一次不小的 breaking change，跟"内容/代码分离、其他人 fork 后不需要
+ * 改代码"的项目定位不太搭；二是站主编辑这个场景本来就是桌面优先（真要
+ * 在手机上精细调整网格位置的需求非常低），所以这里选最简单可靠的方案：
+ * 平板/手机断点只负责"看着不破版"，位置由桌面断点的顺序自动推导，编辑
+ * 网格位置统一回桌面断点做。
+ */
+function buildStackedLayout(modules: LayoutModuleConfig[], cols: number, perRow: number): Layout[] {
+  const sorted = [...modules].sort((a, b) => a.y - b.y || a.x - b.x)
+  const result: Layout[] = []
+  let y = 0
+  for (let i = 0; i < sorted.length; i += perRow) {
+    const row = sorted.slice(i, i + perRow)
+    const itemW = Math.floor(cols / row.length)
+    const rowH = Math.max(...row.map((mod) => mod.h))
+    row.forEach((mod, idx) => {
+      result.push({
+        i: mod.moduleId,
+        x: idx * itemW,
+        y,
+        w: itemW,
+        h: rowH,
+        // minW/maxW 按这一档实际分到的宽度重新给，不能沿用桌面断点的
+        // minW=3——手机每档只有 2 列，minW=3 会比总列数还宽，react-grid-layout
+        // 会报警告/表现异常
+        minW: Math.min(canvasConstraints.minW, itemW),
+        maxW: cols,
+        minH: canvasConstraints.minH,
+        maxH: canvasConstraints.maxH,
+      })
+    })
+    y += rowH
+  }
+  return result
 }
 
 /**
@@ -206,6 +264,11 @@ function App() {
   const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
+  // 当前命中的响应式断点，由 <ResponsiveGridLayout> 的 onBreakpointChange 同步。
+  // 只有桌面断点（lg）允许拖拽/缩放网格模块、也只有这个断点的改动会写回
+  // layoutModules（进而影响"导出配置"的结果）——原因见 buildStackedLayout
+  // 上面的注释
+  const [currentBreakpoint, setCurrentBreakpoint] = useState<'lg' | 'md' | 'sm'>('lg')
 
   /** 某个模块点击"保存"时调用：把它最新的 canvasElements 写回 profileData 或 contentData 对应条目 */
   const handleModuleSave = (mod: LayoutModuleConfig, elements: CanvasElement[]) => {
@@ -221,11 +284,15 @@ function App() {
   }
 
   /**
-   * react-grid-layout 拖拽/缩放某个模块（或者挂载时）触发：newLayout 是全部
-   * 模块的 {i, x, y, w, h}，按 i（就是 moduleId）匹配合并回 layoutModules，
-   * 只更新位置/尺寸这四个字段，contentKind/refId 不变。
+   * react-grid-layout 拖拽/缩放某个模块（或者挂载时）触发：newLayout 是当前
+   * 断点下全部模块的 {i, x, y, w, h}。只在桌面断点（lg）时才合并回
+   * layoutModules——平板/手机断点的 layout 是算出来的派生数据，那两个断点
+   * 下这个回调基本不会因为用户拖拽触发（isDraggable/isResizable 在非 lg
+   * 断点是 false），但断点切换时库内部仍会调用一次，这里显式挡住，避免
+   * 派生出来的"堆叠布局"意外反写回 layoutModules、把桌面布局污染掉。
    */
   const handleLayoutChange = (newLayout: Layout[]) => {
+    if (currentBreakpoint !== 'lg') return
     setLayoutModules((prev) =>
       prev.map((mod) => {
         const updated = newLayout.find((item) => item.i === mod.moduleId)
@@ -249,18 +316,23 @@ function App() {
   }
 
   return (
-    // 页面最外层容器——包裹所有网格模块的那一层，读 profileData.background 设置背景样式
-    <div className="flex min-h-screen flex-col items-center gap-6 px-4 py-10" style={backgroundStyle(profileData.background)}>
+    // 页面最外层容器——包裹所有网格模块的那一层，读 profileData.background 设置背景样式。
+    // 窄屏下把左右内边距、垂直间距都收紧一点（px-4 py-10 -> 更小的移动端取值），
+    // 避免窄屏上边距占掉太多本就不宽裕的横向空间
+    <div
+      className="flex min-h-screen flex-col items-center gap-4 px-3 py-6 sm:gap-6 sm:px-4 sm:py-10"
+      style={backgroundStyle(profileData.background)}
+    >
       {renderBackgroundLayer(profileData.background)}
-      <div className="flex w-full max-w-[960px] items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">{profileData.name} 的作品集</h1>
+      <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold sm:text-2xl">{profileData.name} 的作品集</h1>
         {isEditMode && (
-          <div className="flex flex-none items-center gap-2">
+          <div className="flex flex-none flex-wrap items-center gap-2">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowBackgroundPicker((prev) => !prev)}
-                className="rounded border border-gray-400 bg-white px-3 py-2 text-sm hover:bg-gray-100"
+                className="min-h-[44px] rounded border border-gray-400 bg-white px-3 py-2 text-sm hover:bg-gray-100"
               >
                 🎨 更换背景
               </button>
@@ -275,7 +347,7 @@ function App() {
             <button
               type="button"
               onClick={handleExportConfig}
-              className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              className="min-h-[44px] rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
               title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
             >
               ⬇ 导出配置
@@ -284,22 +356,33 @@ function App() {
         )}
       </div>
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。
-          ResponsiveWidthGridLayout（WidthProvider 包过的 GridLayout）会量这个
-          容器的真实宽度作为网格宽度，不再是写死的像素值——窄屏下网格跟着变窄，
-          不会因为比视口还宽而出现横向滚动条（UX_REVIEW.md F11）。 */}
+          ResponsiveGridLayout（WidthProvider 包过的 Responsive）会量这个容器的
+          真实宽度作为网格宽度，按 GRID_BREAKPOINTS 命中对应断点、切换 GRID_COLS
+          列数——窄屏下网格跟着变窄、列数变少，不会因为比视口还宽而出现横向
+          滚动条（UX_REVIEW.md F11），也不会在窄屏上维持桌面列数挤成一团。 */}
       <div className="w-full" style={{ maxWidth: GRID_MAX_WIDTH }}>
-        <ResponsiveWidthGridLayout
+        <ResponsiveGridLayout
           className="border border-dashed border-gray-300"
-          layout={toRglLayout(layoutModules)}
+          layouts={{
+            lg: toLgLayout(layoutModules),
+            // 平板两个一排、手机一个一排纵向堆叠，都是从桌面布局派生的，见
+            // buildStackedLayout 的注释
+            md: buildStackedLayout(layoutModules, GRID_COLS.md, 2),
+            sm: buildStackedLayout(layoutModules, GRID_COLS.sm, 1),
+          }}
           onLayoutChange={handleLayoutChange}
+          onBreakpointChange={(bp) => setCurrentBreakpoint(bp as 'lg' | 'md' | 'sm')}
+          breakpoints={GRID_BREAKPOINTS}
           cols={GRID_COLS}
           rowHeight={ROW_HEIGHT}
           draggableHandle=".grid-drag-handle"
           compactType={null}
           preventCollision
-          // 访客浏览模式下网格本身也锁定——不能拖动/缩放任何模块，只能看
-          isDraggable={isEditMode}
-          isResizable={isEditMode}
+          // 访客浏览模式下网格本身也锁定——不能拖动/缩放任何模块，只能看；
+          // 即使是站主编辑模式，平板/手机断点下的布局是算出来的堆叠结果，
+          // 不允许拖拽调整（调整了也不会被保存，容易让人误以为改动生效了）
+          isDraggable={isEditMode && currentBreakpoint === 'lg'}
+          isResizable={isEditMode && currentBreakpoint === 'lg'}
         >
           {layoutModules.map((mod) => {
             const seed = resolveSeed(mod, profileData, contentData)
@@ -316,7 +399,7 @@ function App() {
               </div>
             )
           })}
-        </ResponsiveWidthGridLayout>
+        </ResponsiveGridLayout>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Stage, Layer, Line, Rect, Text, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
-import { buildTemplate } from '../templates'
+import { buildTemplate, CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
 import { computeEdgeSpacing, computeSnap, type Box } from '../alignmentGuides'
 import { processImageFile } from '../imageProcessing'
 import ImageCropModal from './ImageCropModal'
@@ -31,18 +31,20 @@ import {
  * ——这才是 CLAUDE.md 描述的正式持久化链路里"编辑"这一步，见 App.tsx
  * 顶部注释和 SESSION_SUMMARY.md。
  *
- * 范围限制（原型阶段，故意不做，见 CANVAS_ARCHITECTURE.md 第 5 节）：
- *   - 不考虑真正的整体页面布局响应式断点
+ * 响应式方案（第四轮起）：Konva Stage 固定按 CANVAS_DESIGN_WIDTH x
+ * CANVAS_DESIGN_HEIGHT（src/templates.ts）这个"设计基准画布"渲染，元素
+ * 坐标永远在这个固定坐标系里，不随容器大小变化而重新计算——整个模块当成
+ * 一幅固定比例的"画作"，外层再用 CSS transform: scale() 根据容器实际宽度
+ * 整体缩小展示（只缩小不放大，见下面 computeScale）。这样手机上窄容器
+ * 拿到的是缩小版但内部元素相对位置完全不变的同一份画作，不是"重新排版"。
  */
 
-/**
- * 独立使用（不传 width/height）、或 ResizeObserver 还没测出真实容器尺寸前
- * 第一帧兜底用的默认画布尺寸。跟 src/templates.ts 的 CANVAS_DESIGN_WIDTH/
- * CANVAS_DESIGN_HEIGHT 保持一致（同一个"模板设计基准画布"），避免这里的
- * 兜底值和模板实际假设的画布尺寸对不上（UX_REVIEW.md F8）。
- */
-const DEFAULT_STAGE_WIDTH = 440
-const DEFAULT_STAGE_HEIGHT = 260
+/** 缩放比例：容器实际宽度相对设计宽度的比值，封顶 1（只缩小，不放大，
+ *  避免宽容器把内容硬拉伸得又大又糊，超出的部分留白就好） */
+function computeScale(containerWidth: number): number {
+  if (containerWidth <= 0) return 1
+  return Math.min(1, containerWidth / CANVAS_DESIGN_WIDTH)
+}
 
 /**
  * 按模块 id 存进 localStorage，只影响当前访客的浏览器，不影响仓库内容——
@@ -187,16 +189,17 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     return () => window.clearTimeout(saveStatusTimeoutRef.current)
   }, [])
 
-  // 画布区域的实际像素尺寸不是写死的，而是用 ResizeObserver 量出容器
-  // 当前的真实大小。这样不管 CanvasModule 是独立使用还是被塞进
-  // react-grid-layout 的网格项里，画布都会跟随它所在容器的尺寸变化——
-  // 网格项被拖拽缩放时，Stage 也会跟着变。初始值只是给 ResizeObserver
-  // 回调触发前的第一帧兜底，避免画布短暂以 0 尺寸渲染。
+  // Stage 本身固定用设计尺寸渲染，元素坐标永远在这个坐标系里，不随容器
+  // 变化——所有依赖"画布尺寸"做计算的地方（对齐辅助线、间距提示线）继续
+  // 传这个常量就行，语义上等同于以前的"当前画布尺寸"，只是现在它不再变化。
+  const stageSize = { width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT }
+
+  // 真正随容器变化的只有"整体显示缩放比例"：用 ResizeObserver 量外层容器
+  // 的实际宽度，换算成 scale 之后通过 CSS transform 整体缩放画布内容
+  // （不改变任何元素坐标）。不管 CanvasModule 是独立使用还是被塞进
+  // react-grid-layout 的网格项里，缩放都会跟随它所在容器的宽度变化。
   const canvasAreaRef = useRef<HTMLDivElement>(null)
-  const [stageSize, setStageSize] = useState({
-    width: DEFAULT_STAGE_WIDTH,
-    height: DEFAULT_STAGE_HEIGHT,
-  })
+  const [scale, setScale] = useState(1)
 
   useEffect(() => {
     const el = canvasAreaRef.current
@@ -204,10 +207,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
-      const { width, height } = entry.contentRect
-      if (width > 0 && height > 0) {
-        setStageSize({ width, height })
-      }
+      setScale(computeScale(entry.contentRect.width))
     })
     observer.observe(el)
     return () => observer.disconnect()
@@ -414,7 +414,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           <div className="flex-none text-xs text-gray-500">
             拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
           </div>
-          <div className="flex flex-none gap-2">
+          {/* flex-wrap：窄屏下按钮排不下一整行时自动换行，而不是被截断或挤出模块边界
+              （第四轮响应式要求的"编辑工具栏在窄屏下不被裁切"）；具体的最小触控
+              尺寸留给第六轮统一核对（UX_REVIEW.md F7） */}
+          <div className="flex flex-none flex-wrap gap-2">
             <button
               type="button"
               onClick={handleAddText}
@@ -448,104 +451,116 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         </>
       )}
       {/*
-        flex-1 min-h-0 min-w-0：在 flex 列容器里让画布区域撑满除工具栏/按钮之外的
-        剩余空间，min-h-0/min-w-0 是必须的——不加的话 flex 子项默认不能收缩到比
-        内容更小，容器变小时画布区域会溢出而不是跟着变小。
-        同时这个 div 也是编辑覆盖层的定位参照系，坐标系与 Stage 内部坐标 1:1 对齐。
+        canvasAreaRef 这层是纯粹的"宽度测量 + 占位"容器：w-full 让它跟着所在
+        flex 列的实际宽度变化（ResizeObserver 量的就是它），高度按当前 scale
+        换算成 CANVAS_DESIGN_HEIGHT*scale，撑开跟内部缩放内容一致的空间，
+        避免布局塌陷或者跟下面的保存按钮重叠。
+
+        里面这层固定尺寸 CANVAS_DESIGN_WIDTH x CANVAS_DESIGN_HEIGHT 的 div 才是
+        真正的"画作"——Stage 永远按这个固定尺寸渲染，元素坐标不随容器变化，
+        只用 CSS transform: scale() 把整体画面缩小显示到实际容器宽度，内部
+        元素的相对位置关系完全不变（第四轮响应式改造的核心机制，见文件顶部
+        注释）。编辑覆盖层也放在这层里面，坐标系继续跟 Stage 内部坐标 1:1
+        对齐，缩放会跟着父级一起生效，不需要额外换算。
       */}
-      <div ref={canvasAreaRef} className="relative min-h-0 min-w-0 flex-1">
-        <Stage
-          width={stageSize.width}
-          height={stageSize.height}
-          className="border border-dashed border-gray-400 bg-white"
-          onMouseDown={(e) => {
-            // 点击空白区域取消选中
-            if (e.target === e.target.getStage()) {
-              setSelectedId(null)
-            }
-          }}
+      <div ref={canvasAreaRef} className="relative w-full min-w-0" style={{ height: CANVAS_DESIGN_HEIGHT * scale }}>
+        <div
+          className="absolute left-0 top-0"
+          style={{ width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT, transform: `scale(${scale})`, transformOrigin: 'top left' }}
         >
-          <Layer>
-            {[...elements]
-              .sort((a, b) => a.zIndex - b.zIndex)
-              .map((el) =>
-                el.type === 'text' ? (
-                  <EditableText
-                    key={el.id}
-                    element={el}
-                    elements={elements}
-                    stageSize={stageSize}
-                    isSelected={el.id === selectedId}
-                    isEditing={el.id === editingId}
-                    isEditMode={isEditMode}
-                    onSelect={() => handleSelect(el.id)}
-                    onStartEdit={() => {
-                      handleSelect(el.id)
-                      setEditingId(el.id)
-                    }}
-                    onChange={(patch) => handleChange(el.id, patch)}
-                    onInteractionUpdate={handleInteractionUpdate}
-                  />
-                ) : (
-                  <EditableImage
-                    key={el.id}
-                    element={el}
-                    elements={elements}
-                    stageSize={stageSize}
-                    isSelected={el.id === selectedId}
-                    isEditMode={isEditMode}
-                    onSelect={() => handleSelect(el.id)}
-                    onRequestImagePick={() => requestImagePick(el.id)}
-                    onChange={(patch) => handleChange(el.id, patch)}
-                    onInteractionUpdate={handleInteractionUpdate}
-                  />
-                ),
-              )}
-          </Layer>
-          {/* 对齐辅助线/间距提示线独立一层，画在所有元素之上；listening=false
-              让这一层不参与命中测试，不会挡住底下元素的点击/拖拽 */}
-          <Layer listening={false}>
-            <GuideOverlay box={activeBox} guides={activeGuides} stageSize={stageSize} />
-          </Layer>
-        </Stage>
-        {editingElement && (
-          <div
-            ref={editOverlayRef}
-            className="absolute flex flex-col gap-1"
-            style={{
-              left: editingElement.x,
-              top: editingElement.y,
-              width: Math.max(editingElement.width, 120),
+          <Stage
+            width={stageSize.width}
+            height={stageSize.height}
+            className="border border-dashed border-gray-400 bg-white"
+            onMouseDown={(e) => {
+              // 点击空白区域取消选中
+              if (e.target === e.target.getStage()) {
+                setSelectedId(null)
+              }
             }}
           >
-            <input
-              type="number"
-              min={8}
-              max={96}
-              value={editingElement.fontSize ?? 20}
-              onChange={(e) =>
-                handleChange(editingElement.id, {
-                  fontSize: Number(e.target.value) || 1,
-                })
-              }
-              className="w-16 rounded border border-blue-400 px-1 text-xs"
-              title="字号"
-            />
-            <textarea
-              autoFocus
-              value={editingElement.content}
-              onChange={(e) =>
-                handleChange(editingElement.id, { content: e.target.value })
-              }
+            <Layer>
+              {[...elements]
+                .sort((a, b) => a.zIndex - b.zIndex)
+                .map((el) =>
+                  el.type === 'text' ? (
+                    <EditableText
+                      key={el.id}
+                      element={el}
+                      elements={elements}
+                      stageSize={stageSize}
+                      isSelected={el.id === selectedId}
+                      isEditing={el.id === editingId}
+                      isEditMode={isEditMode}
+                      onSelect={() => handleSelect(el.id)}
+                      onStartEdit={() => {
+                        handleSelect(el.id)
+                        setEditingId(el.id)
+                      }}
+                      onChange={(patch) => handleChange(el.id, patch)}
+                      onInteractionUpdate={handleInteractionUpdate}
+                    />
+                  ) : (
+                    <EditableImage
+                      key={el.id}
+                      element={el}
+                      elements={elements}
+                      stageSize={stageSize}
+                      isSelected={el.id === selectedId}
+                      isEditMode={isEditMode}
+                      onSelect={() => handleSelect(el.id)}
+                      onRequestImagePick={() => requestImagePick(el.id)}
+                      onChange={(patch) => handleChange(el.id, patch)}
+                      onInteractionUpdate={handleInteractionUpdate}
+                    />
+                  ),
+                )}
+            </Layer>
+            {/* 对齐辅助线/间距提示线独立一层，画在所有元素之上；listening=false
+                让这一层不参与命中测试，不会挡住底下元素的点击/拖拽 */}
+            <Layer listening={false}>
+              <GuideOverlay box={activeBox} guides={activeGuides} stageSize={stageSize} />
+            </Layer>
+          </Stage>
+          {editingElement && (
+            <div
+              ref={editOverlayRef}
+              className="absolute flex flex-col gap-1"
               style={{
+                left: editingElement.x,
+                top: editingElement.y,
                 width: Math.max(editingElement.width, 120),
-                height: Math.max(editingElement.height, 40),
-                fontSize: editingElement.fontSize ?? 20,
               }}
-              className="resize-none rounded border border-blue-400 bg-white p-1 leading-tight outline-none"
-            />
-          </div>
-        )}
+            >
+              <input
+                type="number"
+                min={8}
+                max={96}
+                value={editingElement.fontSize ?? 20}
+                onChange={(e) =>
+                  handleChange(editingElement.id, {
+                    fontSize: Number(e.target.value) || 1,
+                  })
+                }
+                className="w-16 rounded border border-blue-400 px-1 text-xs"
+                title="字号"
+              />
+              <textarea
+                autoFocus
+                value={editingElement.content}
+                onChange={(e) =>
+                  handleChange(editingElement.id, { content: e.target.value })
+                }
+                style={{
+                  width: Math.max(editingElement.width, 120),
+                  height: Math.max(editingElement.height, 40),
+                  fontSize: editingElement.fontSize ?? 20,
+                }}
+                className="resize-none rounded border border-blue-400 bg-white p-1 leading-tight outline-none"
+              />
+            </div>
+          )}
+        </div>
       </div>
       {isEditMode && (
         <>
