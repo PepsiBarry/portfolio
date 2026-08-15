@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PLANETS, PLANET_OPACITY, getPlanetTexture, planetTextureSize, type PlanetSpec } from '../planetTexture'
 
 /**
  * 预设动画背景：type "animated" 时渲染，value 是某个预设的 id
@@ -121,15 +122,55 @@ export default function AnimatedBackground({ presetId }: AnimatedBackgroundProps
               }}
             />
           ))}
-          <div className="planet planet-1" />
-          <div className="planet planet-2" />
-          <div className="planet planet-3" />
+          {PLANETS.map((spec) => (
+            <PlanetSprite key={spec.id} spec={spec} />
+          ))}
         </div>
       )
     case 'gradient-flow':
     default:
       return <div className={`${base} bg-anim-gradient-flow ${pausedClass}`} />
   }
+}
+
+/**
+ * 星空背景里的一颗星球（第二轮）。
+ *
+ * 纹理（光照 / 表面 / 行星环 / 噪点）全部由 src/planetTexture.ts 在离屏
+ * canvas 上生成，**只在挂载时贴一次图**，之后这个组件不做任何绘制工作：
+ * 漂移是 CSS transform 关键帧（.planet-1/2/3 上的 animation），由合成器
+ * 执行，每帧的 JS 工作量是 0，没有 requestAnimationFrame 循环。
+ *
+ * 因此 prefers-reduced-motion 降级和"标签页切后台暂停"这两条也不用单独
+ * 处理——它们本来就是靠 index.css 里的 @media 查询和 .bg-anim-paused 关
+ * CSS 动画实现的，对 canvas 元素一样生效（选择器认的是 .planet 这个 class）。
+ *
+ * 用 <canvas> + drawImage 而不是把纹理转成 data URL 塞进 background-image：
+ * 少一次 base64 编码 + 一次解码，纹理本来就是现成的位图，直接贴过去最省事。
+ */
+function PlanetSprite({ spec }: { spec: PlanetSpec }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const { width, height } = planetTextureSize(spec)
+
+  useEffect(() => {
+    const canvas = ref.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    // getPlanetTexture 内部按 id 记忆化，重挂载不会重新生成纹理，
+    // 这里只是一次位图拷贝
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(getPlanetTexture(spec), 0, 0)
+  }, [spec])
+
+  return (
+    <canvas
+      ref={ref}
+      className={`planet ${spec.id}`}
+      width={width}
+      height={height}
+      style={{ width, height, opacity: PLANET_OPACITY }}
+    />
+  )
 }
 
 interface Particle {

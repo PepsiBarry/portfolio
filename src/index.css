@@ -242,38 +242,28 @@
     opacity: 1;
   }
 }
-/* 星球：径向渐变模拟受光面（亮的一侧偏左上，暗面自然过渡到接近背景色），
-   非常缓慢地水平漂移；克制起见不做自转/光晕这类更花哨的效果 */
+/* 星球（第二轮起）：不再是 CSS 径向渐变画的纯色圆，而是 <canvas> 元素，
+   表面纹理（单侧光照 / 分类型表面 / 行星环 / 噪点）由 src/planetTexture.ts
+   在离屏 canvas 上一次性生成后贴进来。所以这里**只**负责位置和漂移动画，
+   尺寸走元素的 width/height 属性、不透明度走 PLANET_OPACITY 常量，都不在
+   CSS 里重复定义一遍（重复定义必然有一天对不上）。
+   漂移仍然是纯 CSS transform 关键帧，由合成器执行，不需要 JS 逐帧参与。 */
 .bg-anim-starry .planet {
   position: absolute;
-  border-radius: 9999px;
-  filter: blur(0.5px);
 }
 .bg-anim-starry .planet-1 {
-  width: 150px;
-  height: 150px;
   top: 14%;
   left: 12%;
-  background: radial-gradient(circle at 32% 28%, #a5b4fc 0%, #6366f1 45%, #1e1b4b 100%);
-  opacity: 0.75;
   animation: bg-planet-drift-a 90s ease-in-out infinite;
 }
 .bg-anim-starry .planet-2 {
-  width: 90px;
-  height: 90px;
   top: 62%;
   left: 72%;
-  background: radial-gradient(circle at 35% 30%, #f0abfc 0%, #a855f7 48%, #2e1065 100%);
-  opacity: 0.65;
   animation: bg-planet-drift-b 120s ease-in-out infinite;
 }
 .bg-anim-starry .planet-3 {
-  width: 56px;
-  height: 56px;
   top: 30%;
   left: 78%;
-  background: radial-gradient(circle at 34% 30%, #99f6e4 0%, #14b8a6 50%, #134e4a 100%);
-  opacity: 0.5;
   animation: bg-planet-drift-a 150s ease-in-out infinite reverse;
 }
 @keyframes bg-planet-drift-a {
