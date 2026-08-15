@@ -32,6 +32,30 @@ import {
  *  访客根本走不到这里，没必要打进主包让所有人都下载 */
 const ImageCropModal = lazy(() => import('./ImageCropModal'))
 
+/** 方向键微移的方向向量（第十轮）。步长在使用处决定：1px，按住 Shift 是 10px */
+const ARROW_DELTAS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
+
+/** 粘贴出来的元素相对原位置的偏移量（第十轮 10-4）。完全重叠的话用户看不出
+ *  粘贴生效了没有，只会以为按了没反应 */
+const PASTE_OFFSET = 10
+
+/**
+ * 跨模块共享的剪贴板（第十轮）。
+ *
+ * 有意做成模块级变量而不是每个 CanvasModule 各自一份 ref——"在项目 A 里
+ * 复制一个标题，粘到项目 B 里"是这个功能最主要的用途，各存各的话这件事
+ * 根本做不到，剪贴板就退化成了"只能在原地复制"。
+ *
+ * 不用系统剪贴板（navigator.clipboard）：那需要把画布元素序列化成文本，
+ * 还要处理权限申请和"用户从别处复制了一段文字"的情况，收益不值这些复杂度。
+ */
+let sharedClipboard: CanvasElement[] = []
+
 /**
  * CanvasModule —— 唯一的模块类型：自由画布模块
  *
@@ -333,13 +357,62 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [editingId])
 
+  /**
+   * 鼠标指针当前是否停在这个模块上（第十轮）。
+   *
+   * 页面上有七个模块，每个都在 window 上挂了一份 keydown 监听。对"作用于
+   * 整个模块"的快捷键（Ctrl+A 全选、Ctrl+V 粘贴）必须判断指针在哪个模块
+   * 上，否则按一次 Ctrl+A 会让七个模块同时全选、按一次 Ctrl+V 会往七个
+   * 模块里各粘一份。用 ref 而不是 state：它只在事件回调里被读，不影响渲染。
+   */
+  const isPointerInsideRef = useRef(false)
+
+  /**
+   * 粘贴/原地复制：给每个元素换一套新 id、位置右下各偏移 10px，然后追加到
+   * 画布上并选中新元素。
+   *
+   * 偏移是必要的（第十轮 10-4）：完全重叠的话用户看不出粘贴生效了没有，
+   * 只会觉得"按了没反应"，然后再按几次，结果叠了一摞不知道有几个的元素。
+   * zIndex 一并置顶，新粘出来的东西应该在最上面。
+   */
+  const pasteElements = useCallback(
+    (source: CanvasElement[]) => {
+      if (source.length === 0) return
+      setElements((prev) => {
+        const maxZ = prev.reduce((max, el) => Math.max(max, el.zIndex), 0)
+        const copies = source.map((el, index) => ({
+          ...el,
+          id: `${el.type}-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+          x: el.x + PASTE_OFFSET,
+          y: el.y + PASTE_OFFSET,
+          zIndex: maxZ + 1 + index,
+        }))
+        pastedIdsRef.current = copies.map((c) => c.id)
+        return [...prev, ...copies]
+      })
+    },
+    [setElements],
+  )
+  /** pasteElements 在 setElements 的 updater 里才知道新 id，用 ref 把它带出来
+   *  给下面的 effect 用来选中新元素——updater 里不能直接调 setSelectedIds */
+  const pastedIdsRef = useRef<string[]>([])
+  useEffect(() => {
+    if (pastedIdsRef.current.length === 0) return
+    setSelectedIds(pastedIdsRef.current)
+    pastedIdsRef.current = []
+  }, [elements])
+
   // 画布快捷键：Delete/Backspace 删除选中元素，Ctrl/Cmd+Z 撤销，
-  // Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做。
+  // Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做，Ctrl/Cmd+A 全选，
+  // Ctrl/Cmd+C / V / D 复制粘贴、原地复制，方向键微移，Esc 取消选中。
   // Delete 同时兼容 Backspace——很多笔记本键盘（尤其 Mac）上标着"delete"的键，
   // 浏览器实际报的 e.key 是 'Backspace'，只处理 Delete 会导致这部分用户删不掉元素。
-  // 编辑文字内容/字号时（editingId 非空）以及焦点停留在任何 input/textarea 上时，
-  // 这些键都应该是正常的文本编辑操作（包括输入框里的 Ctrl+Z 撤销打字），
-  // 必须让它们直接跳过，不能被画布拦截。
+  //
+  // 【10-2 边界】编辑文字内容/字号时（editingId 非空）以及焦点停留在任何
+  // input/textarea 上时，这些键都必须是正常的文本编辑操作——用户在输入框里
+  // 按 Ctrl+A 期望的是"全选这段文字"，不是"全选画布元素"；按 Ctrl+C 是复制
+  // 选中的文字，不是复制画布元素。所以下面两行的提前返回是整套快捷键的
+  // 前提条件，不能因为新增快捷键而绕过。
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // 访客浏览模式下不响应任何编辑快捷键——整个交互面本来就不该让访客碰到，
@@ -362,6 +435,59 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         return
       }
 
+      // Ctrl+A 全选当前模块内的元素。只有鼠标指针停在这个模块上时才响应——
+      // 页面上有七个模块，每个都监听全局 keydown，不加这个判断按一次
+      // Ctrl+A 会让七个模块同时全选，那不是任何人想要的结果
+      if (modifier && (e.key === 'a' || e.key === 'A')) {
+        if (!isPointerInsideRef.current) return
+        e.preventDefault()
+        setSelectedIds(elements.map((el) => el.id))
+        return
+      }
+
+      // Ctrl+C / Ctrl+V / Ctrl+D：复制、粘贴、原地复制
+      if (modifier && (e.key === 'c' || e.key === 'C')) {
+        if (selectedIds.length === 0) return
+        e.preventDefault()
+        sharedClipboard = elements.filter((el) => selectedIds.includes(el.id))
+        return
+      }
+      if (modifier && (e.key === 'v' || e.key === 'V')) {
+        if (!isPointerInsideRef.current || sharedClipboard.length === 0) return
+        e.preventDefault()
+        pasteElements(sharedClipboard)
+        return
+      }
+      if (modifier && (e.key === 'd' || e.key === 'D')) {
+        if (selectedIds.length === 0) return
+        e.preventDefault()
+        pasteElements(elements.filter((el) => selectedIds.includes(el.id)))
+        return
+      }
+
+      // Esc 取消选中（关闭面板由各面板自己的 useDialogA11y 处理，第九轮）
+      if (e.key === 'Escape') {
+        if (selectedIds.length === 0) return
+        setSelectedIds([])
+        return
+      }
+
+      // 方向键微移：1px，按住 Shift 是 10px
+      if (ARROW_DELTAS[e.key]) {
+        if (selectedIds.length === 0) return
+        e.preventDefault()
+        const step = e.shiftKey ? 10 : 1
+        const [dx, dy] = ARROW_DELTAS[e.key]
+        const moving = new Set(selectedIds)
+        setElements(
+          (prev) =>
+            prev.map((el) => (moving.has(el.id) ? { ...el, x: el.x + dx * step, y: el.y + dy * step } : el)),
+          // 连按方向键合并成一条历史，否则按 20 下要 Ctrl+Z 二十次才退得回去
+          `nudge:${selectedIds.join(',')}`,
+        )
+        return
+      }
+
       if (selectedIds.length === 0) return
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       e.preventDefault()
@@ -379,7 +505,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedIds, editingId, isEditMode, setElements, undo, redo])
+  }, [selectedIds, editingId, isEditMode, setElements, undo, redo, elements, pasteElements])
 
   /**
    * 点击元素时的选中逻辑。
@@ -613,6 +739,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     // 存了、刷新/切换页面就会丢掉这次改动（localStorage 兜底不丢，但用户自己
     // 不知道这件事）。访客模式没有编辑能力，不需要这个提示。
     <div
+      // 记录指针是否停在这个模块上，供 Ctrl+A / Ctrl+V 判断"作用于哪个模块"
+      // （第十轮）。页面上有七个模块，不判断的话按一次会七个一起响应
+      onMouseEnter={() => (isPointerInsideRef.current = true)}
+      onMouseLeave={() => (isPointerInsideRef.current = false)}
       className={`flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border p-2 ${
         isEditMode && isDirty ? 'border-warning' : 'border-line'
       }`}

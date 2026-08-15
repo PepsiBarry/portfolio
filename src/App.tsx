@@ -10,6 +10,7 @@ import VideoBackground from './components/VideoBackground'
 import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
 import ThemeToggle from './components/ThemeToggle'
+import ShortcutHelp from './components/ShortcutHelp'
 import {
   CONFIG_VERSION,
   normalizeContent,
@@ -310,6 +311,7 @@ function App() {
   const [contentData, setContentData] = useState<ContentData>(() => normalizeContent(contentJson))
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
+  const [showShortcutHelp, setShowShortcutHelp] = useState(false)
   // 当前命中的响应式断点，由 <ResponsiveGridLayout> 的 onBreakpointChange 同步。
   // 只有桌面断点（lg）允许拖拽/缩放网格模块、也只有这个断点的改动会写回
   // layoutModules（进而影响"导出配置"的结果）——原因见 buildStackedLayout
@@ -362,6 +364,36 @@ function App() {
     downloadJsonFile('layout.json', { version: CONFIG_VERSION, modules: layoutModules })
   }
 
+  /**
+   * 全局快捷键（第十轮）：Ctrl/Cmd+S 导出配置、`?` 打开快捷键帮助。
+   *
+   * 跟 CanvasModule 里那套画布快捷键遵循同一条边界规则（10-2）：焦点停在
+   * 任何 input/textarea 上时一律不响应——用户在搜索框里输入问号，期望的是
+   * 打出一个"?"，不是弹出帮助面板。Ctrl+S 更要紧：不 preventDefault 的话
+   * 浏览器会弹出"保存网页"对话框，那才是用户最不想要的结果。
+   */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable
+      if (isTyping) return
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        // 访客模式没有可导出的编辑内容，让浏览器的"保存网页"照常工作
+        if (!isEditMode) return
+        e.preventDefault()
+        handleExportConfig()
+        return
+      }
+      if (e.key === '?') {
+        e.preventDefault()
+        setShowShortcutHelp((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  })
+
   /** "更换背景"面板选好颜色/图片时调用：直接写进 profileData，页面背景立即生效，
    *  之后点"导出配置"会带上这次的选择，不需要单独一个"保存"步骤 */
   const handleBackgroundChange = (background: ProfileBackground) => {
@@ -383,6 +415,9 @@ function App() {
       {profileData.background.type === 'unsplash' && profileData.background.unsplash && (
         <UnsplashAttribution meta={profileData.background.unsplash} />
       )}
+      {/* 快捷键帮助（第十轮）。访客模式也能按 ? 打开——里面确实有几条对访客
+          有意义（Esc 关闭面板、双击查看），而且拦着不给看没有任何好处 */}
+      {showShortcutHelp && <ShortcutHelp onClose={() => setShowShortcutHelp(false)} />}
       <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3">
         {/* 标题直接压在"页面背景"上，而背景可能是星空（很暗）、波浪（很亮）、
             或者用户挑的任意一张照片——跟当前是 light 还是 dark 完全无关。
@@ -421,6 +456,15 @@ function App() {
                   />
                 )}
               </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcutHelp(true)}
+                title="键盘快捷键（按 ? 也能打开）"
+                aria-label="查看键盘快捷键"
+                className="min-h-[44px] min-w-[44px] rounded border border-line-strong bg-surface px-3 py-2 text-sm text-ink hover:bg-elevated"
+              >
+                ?
+              </button>
               <button
                 type="button"
                 onClick={handleExportConfig}
