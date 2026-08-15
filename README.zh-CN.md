@@ -36,7 +36,8 @@
 - 画布里的 GIF 真的会动（逐帧解码播放，见[已知限制](#已知限制)）
 
 **呈现**
-- 背景支持：纯色、图片、6 款代码生成的动画预设、上传的视频/GIF
+- 背景支持：纯色、图片、6 款代码生成的动画预设、上传的视频/GIF、从
+  Unsplash 搜到的照片（见 [Unsplash 图库接入](#unsplash-图库接入)）
 - 动画背景遵循 `prefers-reduced-motion`，标签页切到后台自动暂停
 - 手机/平板/桌面响应式：整块画布等比缩放，而不是逐个元素重新排版
 
@@ -67,6 +68,45 @@ npm run dev
 | `npm run build` | 类型检查 + 生产构建到 `dist/` |
 | `npm run preview` | 本地预览生产构建产物 |
 | `npm run lint` | 运行 oxlint |
+
+## Unsplash 图库接入
+
+编辑模式 → **🎨 更换背景** → **图库**，可以搜索 Unsplash 并把任意一张照片
+设成网站背景。这个功能是可选的：**不配置 key 其它功能完全不受影响**，面板
+照常打开，只是搜索区会显示一段提示告诉你去哪儿申请。
+
+### 配置你自己的 key
+
+1. 到 <https://unsplash.com/developers> 免费注册一个应用。
+2. 复制它的 **Access Key**（不是 Secret Key）。
+3. 在项目根目录新建 `.env.local`：
+   ```
+   VITE_UNSPLASH_ACCESS_KEY=你的key
+   ```
+4. 重启 `npm run dev`。
+
+`.env.local` 已经在 `.gitignore` 里——**不要**把真实 key 提交进仓库。模板见
+`.env.example`。
+
+> 注意 `VITE_` 前缀的变量会被打进前端产物，也就是说任何打开你网站的人都能
+> 看到这个 Access Key。这没问题：Unsplash 的 Access Key 本来就是设计成公开
+> 的客户端标识（只能读公开图片、按应用限流）。但**绝对不要**把 Secret Key
+> 放进任何 `VITE_` 变量里。
+
+### 不能删掉的署名规则
+
+Unsplash 的 API 使用条款很严格，违反会被封应用。本项目已经全部实现了，
+但如果你改动代码，请保持这几条不被破坏：
+
+| 规则 | 实现位置 |
+|---|---|
+| 图片必须直接 hotlink 到 Unsplash 返回的 URL，不允许下载、转存或转成 base64 | `background.value` 存的是远程 `urls.regular`，这条链路**故意不走**上传图片那套压缩流程 |
+| 用户选定一张图时要 ping 一次 `links.download_location` | `src/unsplash.ts` 的 `trackDownload()` |
+| 署名必须同时链接摄影师**和** Unsplash | `src/components/UnsplashAttribution.tsx` 渲染 `Photo by <姓名> on Unsplash` 两个链接，编辑模式和访客模式**都**显示 |
+| 两个链接都要带 `utm_source` / `utm_medium` | `src/unsplash.ts` 的 `withUtm()` |
+
+免费额度是**每小时 50 次请求**，所以搜索框做了 500ms 防抖，结果按"关键词 +
+页码"在内存里缓存。
 
 ## Fork 之后怎么改成自己的
 

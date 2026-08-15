@@ -40,8 +40,9 @@ then export three JSON files and commit them. The `/src` directory stays untouch
   [Known limitations](#known-limitations))
 
 **Presentation**
-- Backgrounds: solid colour, image, six code-generated animated presets, or an
-  uploaded video/GIF
+- Backgrounds: solid colour, image, six code-generated animated presets, an
+  uploaded video/GIF, or a photo searched from Unsplash
+  (see [Unsplash integration](#unsplash-integration))
 - Animated backgrounds respect `prefers-reduced-motion` and pause when the tab is hidden
 - Responsive across phone / tablet / desktop by scaling each canvas proportionally
   rather than re-flowing individual elements
@@ -73,6 +74,48 @@ Then open <http://localhost:5173>.
 | `npm run build` | Type-check and build for production into `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Run oxlint |
+
+## Unsplash integration
+
+Edit mode → **🎨 更换背景** → **图库** lets you search Unsplash and use any
+photo as the site background. This is optional: **without a key everything else
+still works**, the panel still opens, and the search area simply explains how to
+get one.
+
+### Setting up your own key
+
+1. Register a free application at <https://unsplash.com/developers>.
+2. Copy its **Access Key** (not the Secret Key).
+3. Create `.env.local` in the project root:
+   ```
+   VITE_UNSPLASH_ACCESS_KEY=your_access_key_here
+   ```
+4. Restart `npm run dev`.
+
+`.env.local` is gitignored — never commit a real key. A template lives in
+`.env.example`.
+
+> Note that `VITE_`-prefixed variables are inlined into the client bundle, so the
+> Access Key is visible to anyone who opens your site. That is fine: Unsplash
+> Access Keys are designed as public client identifiers (read-only access to
+> public photos, rate-limited per application). **Never** put a Secret Key in a
+> `VITE_` variable.
+
+### Attribution rules you must not remove
+
+Unsplash's API terms are strict, and violating them gets applications banned.
+This project already implements all of them, but if you modify the code, keep
+them intact:
+
+| Rule | How it is implemented |
+|---|---|
+| Photos must be hotlinked to the URLs Unsplash returns — never downloaded, re-hosted, or converted to base64 | `background.value` stores the remote `urls.regular`; this path deliberately skips the compression pipeline used by uploaded images |
+| Ping `links.download_location` whenever a photo is used | `trackDownload()` in `src/unsplash.ts`, called on selection |
+| Credit must link to **both** the photographer and Unsplash | `src/components/UnsplashAttribution.tsx` renders `Photo by <name> on Unsplash` with two links, in **both** owner and visitor mode |
+| Both links must carry `utm_source` / `utm_medium` | `withUtm()` in `src/unsplash.ts` |
+
+The free tier allows **50 requests per hour**, which is why search input is
+debounced by 500 ms and results are cached in memory per keyword and page.
 
 ## Customising it after forking
 
