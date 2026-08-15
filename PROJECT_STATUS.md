@@ -132,6 +132,34 @@ commit，具体提交记录见 `git log`。
 `components/EditableText.tsx` / `EditableImage.tsx` / `GuideOverlay.tsx` /
 `TextEditOverlay.tsx` / `CanvasToolbar.tsx`（画布元素类型和各个 UI 子块）。
 
+### 第八次会话新增（深浅色主题 / 可访问性 / 健壮性 / 快捷键）
+
+- **语义化颜色令牌体系**：全站颜色只有一个来源（`src/index.css` 顶部），
+  Tailwind 通过 `@theme inline` 映射成 `bg-surface` / `text-ink` 这类工具类。
+  只有两处有意的例外（压在用户任选照片上的元素）
+- **三态深浅色主题**（跟随系统 / 浅色 / 深色，`src/theme.ts`），
+  `index.html` 里有同步内联脚本防止刷新闪白屏，编辑模式和访客模式都能切
+- **对比度是算出来的**：`src/contrast.ts` 实现 WCAG 相对亮度/对比度公式
+  （支持半透明前景先做 alpha 合成），17 组关键配色实测通过，修掉了两处
+  真实不达标的组合
+- **画布内容色策略**：`CanvasElement.color` 字段"存在与否"就是"用户有没有
+  显式指定过颜色"的标记，未指定跟随主题、指定过原样保留，老配置零迁移
+- **弹层统一外壳**（`ModalShell` / `PopoverShell`）：头部固定 / 内容区滚动 /
+  底部按钮固定，附带完整的焦点管理（移入、Esc、Tab 循环、关闭后归还）
+- **Unsplash 在线图库**：搜索、翻页、五种状态反馈、无 key 优雅降级、
+  合规署名（四条硬性要求全部实现）、可调节遮罩层
+- **手机断点改走纯 flex 纵向堆叠**，不再依赖 react-grid-layout 的响应式机制
+- **顶层 ErrorBoundary + 配置校验层**（`src/configSchema.ts`）：
+  白屏是给 HR 看的作品集里最糟的结果，这两层专门防它
+- **`layout.json` 版本号**（当前 1）+ 从无版本老文件的迁移路径
+- **完整快捷键体系** + `?` 帮助面板（`src/components/ShortcutHelp.tsx`）
+- **代码分割**：裁切面板和在线图库懒加载
+- **画布内容的读屏文字替代**：Konva 画出来的模块对读屏软件和搜索引擎本来
+  完全空白，现在每个模块会输出一段 `.sr-only` 的文字
+- **`docs/DEPLOY.md`**（阿里云 ECS + Nginx 部署全流程）、
+  **`docs/MANUAL_TEST_CHECKLIST.md`**（人工验证清单）、
+  **`public/og-cover.jpg`**（1200x630 分享预览图）
+
 ## 已知限制汇总
 
 按大致优先级/影响面排序，合并了历次会话散落的记录：
@@ -181,16 +209,50 @@ commit，具体提交记录见 `git log`。
 12. **生产构建有一个已知且判断为可接受的体积警告**：Konva 打包进主 chunk
     约 548KB（gzip 后约 168KB），已经调高 `chunkSizeWarningLimit` 而不是
     强行代码分割——因为每个模块首屏就要用 Konva 渲染，分割不会真的减少
-    首屏需要下载执行的体积，只是把警告藏起来，没有实际收益。
+    首屏需要下载执行的体积，只是把警告藏起来，没有实际收益。第八次会话
+    把裁切面板和在线图库拆成了懒加载 chunk（这两个确实"用户不一定打开"），
+    主包降到约 568KB，剩下的仍然主要是 Konva。
+
+### 第八次会话新增/更新的限制
+
+13. **⚠️ 第八次会话的移动端改动没有经过任何可信的实测。** 那次会话里预览
+    面板全程处于隐藏状态（`document.hidden === true`，截图被拒绝并提示
+    "the page is not compositing frames"），这种状态下页面不做合成、
+    `ResizeObserver` 不投递、布局读数自相矛盾（同一元素内联 `width:625px`
+    而 computed 是 `351px`，内联 `transform:translate(645px,10px)` 而
+    computed 是单位矩阵，且全站没有任何 `!important` 能解释）。所以"改动前
+    模块重叠""改动后不重叠"这两个结论**都不作数**，代码改动是按代码层面的
+    确定性收益做的。**真机验证是必须的，不是可选的。**
+14. **画布文字元素没有"改颜色"的 UI**。数据结构（`CanvasElement.color`）和
+    渲染逻辑（`resolveTextFill`）都已经就位，缺的只是一个取色器控件。在加
+    之前，所有文字都走"跟随主题"分支。
+15. **没有"导入配置"的界面**。配置是构建时 `import` 进来的，运行时只有导出
+    没有导入。`configSchema.ts` 里的 `checkImportedConfig()` 是给以后加导入
+    入口用的判定逻辑，目前没有调用方。
+16. **Konva 只有两个 Layer**（元素层 + 辅助线层），没有把"静态内容"和
+    "正在拖动的元素"分层。拖动一个元素会重绘整个元素层。当前每个模块的
+    元素数量是个位数，实测没有可感知的卡顿，拆分的复杂度大于收益；
+    如果以后单模块元素数量显著上升，这是第一个该优化的点。
+17. **画布图片没有做"视口外延迟解码"**。只加了 `decoding='async'` 让解码
+    不阻塞主线程。真正的按视口懒加载需要把 Konva 元素跟 DOM 可见性关联
+    起来（Konva 节点不是 DOM 节点），成本明显高于收益。
+18. **手机上正文字号偏小**。画布按 440px 设计宽度等比缩放，375px 屏幕上
+    缩放比约 0.75，模板里 11~14 的设计字号实际只渲染成 8~10px。viewport
+    没有禁用缩放，用户可以双指放大，但根治需要一套手机专用的字号方案，
+    跟"整体等比缩放"这个架构选择是冲突的。
+19. **`index.html` 里的 og:image / og:url / twitter:image 用的是占位域名**
+    `https://example.com`。Open Graph 要求绝对 URL，**部署时必须替换成真实
+    域名**，否则分享到微信没有预览图。步骤写在 `docs/DEPLOY.md` 里。
 
 ## 下一步建议方向
 
 按优先级粗略排序（不代表承诺的开发计划，只是相对合理的顺序建议）：
 
-1. **在真实设备上过一遍手感**：响应式三档断点目前主要靠缩放浏览器窗口
-   模拟，没有在真实手机/平板上测过；触屏下的多选、框选、裁切顶点拖动
-   也值得实机验证一遍（这几个交互都用 Pointer Events 写的，理论上触屏
-   通用，但没有实机跑过）。
+1. **⚠️ 真机验证移动端（这一条现在是第一优先级，不是"值得做"而是"必须做"）**：
+   第八次会话大改了手机断点的布局方式（从 react-grid-layout 换成纯 flex
+   纵向堆叠），但那次会话的浏览器环境不可用（见已知限制第 13 条），改动
+   前后的效果**一次都没有被可信地验证过**。照 `docs/MANUAL_TEST_CHECKLIST.md`
+   第 2 节走一遍。触屏下的多选、框选、裁切顶点拖动也一并验一下。
 2. **把撤销/重做扩展到网格布局和背景**（已知限制第 11 条）：需要把历史栈
    从 CanvasModule 提升到 App 级别，或者给这两类改动各自单独一个历史栈。
 3. **补一个真正的第二种模块类型**，验证 `moduleRegistry.ts` 的约束机制
@@ -225,4 +287,15 @@ commit，具体提交记录见 `git log`。
 | `src/alignmentGuides.ts` | 对齐辅助线的纯几何计算 |
 | `src/moduleRegistry.ts` | 模块类型的尺寸约束注册表 |
 | `src/types.ts` | 共享类型定义 |
+| `src/index.css` | 颜色令牌（全站颜色唯一来源）+ 弹层布局规范 + 动画背景 keyframes |
+| `src/theme.ts` + `src/components/ThemeToggle.tsx` | 三态深浅色主题状态管理与切换入口 |
+| `src/canvasTheme.ts` | 把 CSS 令牌解析成 Konva 能用的具体颜色；画布内容色/工具色的规则 |
+| `src/contrast.ts` | WCAG 对比度计算 + `auditContrast()` 审计工具 |
+| `src/components/ModalShell.tsx` + `src/useDialogA11y.ts` | 全站弹层外壳与焦点管理 |
+| `src/unsplash.ts` + `components/UnsplashPanel/Background/Attribution.tsx` | Unsplash 图库接入与合规署名 |
+| `src/configSchema.ts` | 三份配置的校验/补全/版本迁移，以及导入格式判定 |
+| `src/components/ErrorBoundary.tsx` | 顶层错误边界 |
+| `src/planetTexture.ts` | 星空背景里星球的纹理生成（离屏渲染，只算一次） |
+| `src/components/ShortcutHelp.tsx` | 快捷键帮助面板 |
+| `docs/DEPLOY.md` / `docs/MANUAL_TEST_CHECKLIST.md` | 部署步骤 / 人工验证清单 |
 | `config/profile.json` / `content.json` / `layout.json` | 唯一的数据源，fork 本项目只需要改这三个文件 |
