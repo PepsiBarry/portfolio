@@ -1,12 +1,16 @@
 import { useRef } from 'react'
-import { Rect, Text, Transformer } from 'react-konva'
+import { Rect, Text } from 'react-konva'
 import type Konva from 'konva'
 import type { Box } from '../alignmentGuides'
 import type { CanvasElement } from '../types'
-import { useTransformable, setStageCursor, useDragTransformHandlers, snapTransformBox } from './canvasElementHooks'
+import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
 
 /**
  * 画布里的文字元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
+ *
+ * 多选（第五轮）之后这里不再渲染自己的 Transformer——整个模块共用一个、
+ * 由 CanvasModule 统一渲染和绑定（一个 Transformer 可以同时挂多个节点），
+ * 这里只负责把自己的 Konva 节点上报上去（useNodeRegistration）。
  */
 
 export interface EditableElementProps {
@@ -15,15 +19,22 @@ export interface EditableElementProps {
   elements: CanvasElement[]
   stageSize: { width: number; height: number }
   isSelected: boolean
-  /** false 时（访客浏览模式）元素不可拖拽/缩放/编辑，也不显示 Transformer 选中框 */
+  /** false 时（访客浏览模式）元素不可拖拽/缩放/编辑，也不显示选中框 */
   isEditMode: boolean
-  onSelect: () => void
+  /** 点击选中。shiftKey 为真时是"加选/取消选中"，由 CanvasModule 决定具体语义 */
+  onSelect: (shiftKey: boolean) => void
   onChange: (patch: Partial<CanvasElement>) => void
+  /** 把自己的 Konva 节点上报给 CanvasModule，供共用的 Transformer 绑定 */
+  onNodeRef: (id: string, node: Konva.Node | null) => void
   /** 拖拽/缩放过程中实时上报当前包围盒 + 命中的参考线；交互结束时传 (null, null) 清空 */
   onInteractionUpdate: (
     box: Box | null,
     guides: { verticalGuides: number[]; horizontalGuides: number[] } | null,
   ) => void
+  /** 当前是否处于多选状态。多选时整组联动由 Konva Transformer 自己完成，
+   *  这里只需要跳过单元素的吸附逻辑，并在松手时交给 onGroupDragEnd 统一提交 */
+  isMultiSelected: boolean
+  onGroupDragEnd: () => void
 }
 
 interface EditableTextProps extends EditableElementProps {
@@ -41,11 +52,15 @@ export default function EditableText({
   onSelect,
   onStartEdit,
   onChange,
+  onNodeRef,
   onInteractionUpdate,
+  isMultiSelected,
+  onGroupDragEnd,
 }: EditableTextProps) {
   const shapeRef = useRef<Konva.Text>(null)
-  const trRef = useRef<Konva.Transformer>(null)
-  useTransformable(isEditMode && isSelected && !isEditing, shapeRef, trRef)
+  // 编辑中该元素的 Konva 节点整个不渲染，注册表里也要同步清掉（用 isEditing
+  // 作为额外依赖），否则共用的 Transformer 会绑到一个已经卸载的节点上
+  useNodeRegistration(element.id, shapeRef, onNodeRef, [isEditing])
   const { handleDragMove, handleDragEnd, handleTransformEnd } = useDragTransformHandlers(
     element,
     elements,
@@ -55,7 +70,7 @@ export default function EditableText({
     onInteractionUpdate,
   )
 
-  // 编辑中：Konva 节点连同它的 Transformer 一起隐藏，改由 HTML 覆盖层接管显示与交互
+  // 编辑中：Konva 节点隐藏，改由 HTML 覆盖层接管显示与交互
   if (isEditing) return null
 
   return (
@@ -92,31 +107,21 @@ export default function EditableText({
         // 访客浏览模式（isEditMode=false）下不可拖拽，也不响应点击/双击——
         // 只展示内容本身，见 UX_REVIEW.md 之后新增的"站主编辑/访客浏览"分离需求
         draggable={isEditMode}
-        onClick={isEditMode ? onSelect : undefined}
-        onTap={isEditMode ? onSelect : undefined}
+        onClick={isEditMode ? (e) => onSelect(e.evt.shiftKey) : undefined}
+        onTap={isEditMode ? () => onSelect(false) : undefined}
         onDblClick={isEditMode ? onStartEdit : undefined}
         onDblTap={isEditMode ? onStartEdit : undefined}
         onMouseEnter={isEditMode ? (e) => setStageCursor(e, 'move') : undefined}
         onMouseLeave={isEditMode ? (e) => setStageCursor(e, 'default') : undefined}
-        onDragMove={isEditMode ? handleDragMove : undefined}
-        onDragEnd={isEditMode ? handleDragEnd : undefined}
+        // 多选时整组联动由 Konva Transformer 自己负责（见 CanvasModule 里
+        // handleGroupDragEnd 的注释），这里必须什么都不做——自己再动一次会
+        // 让非拖拽元素移动两倍距离
+        onDragMove={isEditMode && !isMultiSelected ? handleDragMove : undefined}
+        onDragEnd={
+          isEditMode ? (e) => (isMultiSelected ? onGroupDragEnd() : handleDragEnd(e)) : undefined
+        }
         onTransformEnd={isEditMode ? handleTransformEnd : undefined}
       />
-      {isEditMode && isSelected && (
-        <Transformer
-          ref={trRef}
-          rotateEnabled={false}
-          // 文字框不提供"锁定比例"选项：拉宽/压扁文本框比强制保持原比例更常用，
-          // 所以这里固定为 false，让宽高可以独立调整
-          keepRatio={false}
-          boundBoxFunc={(oldBox, newBox) => {
-            if (newBox.width < 20 || newBox.height < 20) return oldBox
-            // 返回吸附后的包围盒，Transformer 会按它缩放——是真吸附，不只是
-            // 画一条参考线（见 alignmentGuides.ts 的 computeResizeSnap）
-            return snapTransformBox(element.id, newBox, elements, stageSize, trRef.current, onInteractionUpdate)
-          }}
-        />
-      )}
     </>
   )
 }

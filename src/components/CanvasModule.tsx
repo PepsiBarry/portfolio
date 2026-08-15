@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { Stage, Layer } from 'react-konva'
+import { Stage, Layer, Rect, Transformer } from 'react-konva'
+import type Konva from 'konva'
 import { CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
 import type { Box } from '../alignmentGuides'
 import { processImageFile, formatBytes, type ImagePurpose } from '../imageProcessing'
 import ImageCropModal from './ImageCropModal'
 import type { CropShape } from '../imageCrop'
-import { computeScale, storageKey, loadInitialElements, findNonOverlappingPosition } from '../canvasModuleUtils'
+import {
+  computeScale,
+  storageKey,
+  loadInitialElements,
+  findNonOverlappingPosition,
+  elementsIntersectingBox,
+  normalizeMarquee,
+} from '../canvasModuleUtils'
+import { snapTransformBox } from './canvasElementHooks'
 import { elementsReducer, createElementsState, canUndo, canRedo } from '../elementsHistory'
 import EditableText from './EditableText'
 import EditableImage from './EditableImage'
@@ -101,7 +110,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const undoAvailable = canUndo(history)
   const redoAvailable = canRedo(history)
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  /**
+   * 当前选中的元素 id 集合。单选就是长度为 1 的数组——多选是在单选之上的
+   * 扩展，不是另一套并行状态，这样所有"当前选中了什么"的判断只有一个来源。
+   */
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  /** 只选中一个元素时的那个 id，供"锁定比例"这类只对单个元素有意义的 UI 使用 */
+  const selectedId = selectedIds.length === 1 ? selectedIds[0] : null
+  const isMultiSelect = selectedIds.length > 1
   /** 当前正在编辑内容/字号的文字元素 id；非空时该元素改用 HTML 覆盖层渲染 */
   const [editingId, setEditingId] = useState<string | null>(null)
   const editOverlayRef = useRef<HTMLDivElement>(null)
@@ -299,22 +315,38 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         return
       }
 
-      if (!selectedId) return
+      if (selectedIds.length === 0) return
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       e.preventDefault()
       // 删错了现在可以 Ctrl+Z 撤回来，但删除仍然是破坏性最强的一步操作，
-      // confirm 保留着当第一道防线（UX_REVIEW.md F4）
-      if (!window.confirm('确定要删除这个元素吗？（删除后可以按 Ctrl+Z 撤销）')) return
-      setElements((prev) => prev.filter((el) => el.id !== selectedId))
-      setSelectedId(null)
+      // confirm 保留着当第一道防线（UX_REVIEW.md F4）。多选时文案带上数量，
+      // 免得用户以为只删了当前那一个
+      const message =
+        selectedIds.length > 1
+          ? `确定要删除选中的 ${selectedIds.length} 个元素吗？（删除后可以按 Ctrl+Z 撤销）`
+          : '确定要删除这个元素吗？（删除后可以按 Ctrl+Z 撤销）'
+      if (!window.confirm(message)) return
+      const doomed = new Set(selectedIds)
+      setElements((prev) => prev.filter((el) => !doomed.has(el.id)))
+      setSelectedIds([])
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, editingId, isEditMode, setElements, undo, redo])
+  }, [selectedIds, editingId, isEditMode, setElements, undo, redo])
 
-  /** 选中某个元素：置为当前选中项，并把它的 zIndex 置为最大值+1，实现"点哪个哪个置顶" */
-  const handleSelect = (id: string) => {
-    setSelectedId(id)
+  /**
+   * 点击元素时的选中逻辑。
+   * - 普通点击：单选这一个，并把它的 zIndex 置为最大值+1（"点哪个哪个置顶"）
+   * - Shift+点击：把它加进/移出当前选中集合（多选），**不**改 zIndex——多选
+   *   时逐个置顶会把用户精心排好的层级顺序打乱，而且加选的目的是批量操作
+   *   位置，不是调整层级
+   */
+  const handleSelect = (id: string, shiftKey: boolean) => {
+    if (shiftKey) {
+      setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+      return
+    }
+    setSelectedIds([id])
     setElements((prev) => {
       const maxZIndex = Math.max(...prev.map((el) => el.zIndex))
       const target = prev.find((el) => el.id === id)
@@ -324,6 +356,67 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       )
     })
   }
+
+  /**
+   * 共用的 Transformer 需要拿到每个元素的 Konva 节点实例，子组件在挂载/
+   * 节点类型切换时通过这个回调上报（见 canvasElementHooks 的 useNodeRegistration）。
+   * 用 ref 存表而不是 state：节点注册是渲染的副产物，放进 state 会在渲染
+   * 过程中再触发一轮渲染。
+   */
+  const nodeRegistry = useRef(new Map<string, Konva.Node>())
+  const transformerRef = useRef<Konva.Transformer>(null)
+  // 组拖拽结束时要读"当前选中了哪些"，但那个回调是 useCallback 缓存的，
+  // 直接闭包捕获 selectedIds 会拿到过期值；用 ref 同步一份最新的
+  const selectedIdsRef = useRef(selectedIds)
+  selectedIdsRef.current = selectedIds
+  const handleNodeRef = useCallback((id: string, node: Konva.Node | null) => {
+    if (node) nodeRegistry.current.set(id, node)
+    else nodeRegistry.current.delete(id)
+  }, [])
+
+  // 选中集合变化（或元素增删改导致节点重建）时，把 Transformer 重新绑到
+  // 当前选中的那些节点上。elements 也作为依赖：图片从占位 Rect 换成真实
+  // Image 时节点实例会变，必须重新绑定，否则选中框会留在已经销毁的旧节点上
+  useEffect(() => {
+    const tr = transformerRef.current
+    if (!tr) return
+    const nodes = selectedIds
+      .map((id) => nodeRegistry.current.get(id))
+      .filter((n): n is Konva.Node => Boolean(n))
+    tr.nodes(nodes)
+    tr.getLayer()?.batchDraw()
+  }, [selectedIds, elements, editingId])
+
+  /**
+   * 多选状态下拖动其中任意一个元素，整组一起移动——这件事**不需要我们自己
+   * 实现**：Konva 的 Transformer 只要挂了多个节点，拖其中任何一个时就会把
+   * 其余节点按同样的位移一起带走。这里只需要在松手时把所有选中节点的最终
+   * 位置一次性写回 React state（整组算一条历史记录，一次 Ctrl+Z 整体撤销）。
+   *
+   * 实现时踩过的坑，记录下来免得以后又"补"一遍：一开始自己写了一套组拖拽，
+   * 在 dragmove 里把其余节点设成"起始位置 + 位移"。结果实测每个非拖拽元素
+   * 都移动了两倍距离——因为我们先把它们设到了 start+dx（绝对位置），紧接着
+   * Konva 自己的多节点联动又在此基础上叠加了一次 +dx。删掉自己那套之后行为
+   * 才正确。
+   *
+   * 组拖拽期间不做对齐吸附：多个元素各有各的边缘，同时吸附会互相打架，
+   * 到底以哪个元素的哪条边为准没有直观答案。单个元素拖拽的吸附完全不受影响。
+   */
+  const handleGroupDragEnd = useCallback(() => {
+    const ids = selectedIdsRef.current
+    if (ids.length === 0) return
+    const finals = new Map<string, { x: number; y: number }>()
+    for (const id of ids) {
+      const node = nodeRegistry.current.get(id)
+      if (node) finals.set(id, { x: node.x(), y: node.y() })
+    }
+    setElements((prev) =>
+      prev.map((el) => {
+        const pos = finals.get(el.id)
+        return pos ? { ...el, x: pos.x, y: pos.y } : el
+      }),
+    )
+  }, [setElements])
 
   const handleSave = () => {
     // 真正的持久化：把当前 elements 上报给 App.tsx，写进内存里的
@@ -360,7 +453,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       const { x, y } = findNonOverlappingPosition(partial, prev)
       return [...prev, { ...partial, id, x, y, zIndex: maxZIndex + 1 }]
     })
-    setSelectedId(id)
+    setSelectedIds([id])
   }
 
   const handleAddText = () => {
@@ -410,6 +503,52 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     setActiveGuides(guides ?? { verticalGuides: [], horizontalGuides: [] })
   }
 
+  /**
+   * 框选：在画布空白处按下并拖动，拉出一个矩形，松手时把跟这个矩形有交集的
+   * 元素全部选中。marquee 为 null 表示当前没在框选。
+   * 起点用 Stage 内部坐标（getPointerPosition 已经是相对 Stage 的坐标，且
+   * 不受外层 CSS transform: scale() 影响，跟元素坐标在同一个坐标系里）。
+   */
+  const [marquee, setMarquee] = useState<{ startX: number; startY: number; x: number; y: number } | null>(null)
+
+  const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    // 只有点在空白处（事件目标就是 Stage 本身）才开始框选/取消选中；点在
+    // 元素上时交给元素自己的 onClick 处理
+    if (e.target !== e.target.getStage()) return
+    if (!isEditMode) {
+      setSelectedIds([])
+      return
+    }
+    const pos = e.target.getStage()?.getPointerPosition()
+    if (!pos) return
+    setSelectedIds([])
+    setMarquee({ startX: pos.x, startY: pos.y, x: pos.x, y: pos.y })
+  }
+
+  const handleStageMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!marquee) return
+    const pos = e.target.getStage()?.getPointerPosition()
+    if (!pos) return
+    setMarquee({ ...marquee, x: pos.x, y: pos.y })
+  }
+
+  const handleStageMouseUp = () => {
+    if (!marquee) return
+    const rect = normalizeMarquee(
+      { x: marquee.startX, y: marquee.startY },
+      { x: marquee.x, y: marquee.y },
+    )
+    setMarquee(null)
+    // 几乎没有拖动距离时当成"点击空白处取消选中"，不要因为手抖的几像素就
+    // 触发一次意料之外的框选
+    if (rect.width < 3 && rect.height < 3) return
+    setSelectedIds(elementsIntersectingBox(rect, elements))
+  }
+
+  const marqueeRect = marquee
+    ? normalizeMarquee({ x: marquee.startX, y: marquee.startY }, { x: marquee.x, y: marquee.y })
+    : null
+
   return (
     // 编辑模式下有未保存改动时边框变橙色（UX_REVIEW.md F3）——编辑到一半还没点
     // "保存"是很容易发生的中间状态，之前没有任何视觉区分，容易让人误以为已经
@@ -457,12 +596,11 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             width={stageSize.width}
             height={stageSize.height}
             className="border border-dashed border-gray-400 bg-white"
-            onMouseDown={(e) => {
-              // 点击空白区域取消选中
-              if (e.target === e.target.getStage()) {
-                setSelectedId(null)
-              }
-            }}
+            onMouseDown={handleStageMouseDown}
+            onMouseMove={handleStageMouseMove}
+            onMouseUp={handleStageMouseUp}
+            // 鼠标拖到画布外面松开时也要结束框选，否则选框会一直挂在那里
+            onMouseLeave={handleStageMouseUp}
           >
             <Layer>
               {[...elements]
@@ -474,16 +612,19 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                       element={el}
                       elements={elements}
                       stageSize={stageSize}
-                      isSelected={el.id === selectedId}
+                      isSelected={selectedIds.includes(el.id)}
                       isEditing={el.id === editingId}
                       isEditMode={isEditMode}
-                      onSelect={() => handleSelect(el.id)}
+                      onSelect={(shiftKey) => handleSelect(el.id, shiftKey)}
                       onStartEdit={() => {
-                        handleSelect(el.id)
+                        handleSelect(el.id, false)
                         setEditingId(el.id)
                       }}
                       onChange={(patch) => handleChange(el.id, patch)}
+                      onNodeRef={handleNodeRef}
                       onInteractionUpdate={handleInteractionUpdate}
+                      isMultiSelected={isMultiSelect && selectedIds.includes(el.id)}
+                      onGroupDragEnd={handleGroupDragEnd}
                     />
                   ) : (
                     <EditableImage
@@ -491,20 +632,63 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                       element={el}
                       elements={elements}
                       stageSize={stageSize}
-                      isSelected={el.id === selectedId}
+                      isSelected={selectedIds.includes(el.id)}
                       isEditMode={isEditMode}
-                      onSelect={() => handleSelect(el.id)}
+                      onSelect={(shiftKey) => handleSelect(el.id, shiftKey)}
                       onRequestImagePick={() => requestImagePick(el.id)}
                       onChange={(patch) => handleChange(el.id, patch)}
+                      onNodeRef={handleNodeRef}
                       onInteractionUpdate={handleInteractionUpdate}
+                      isMultiSelected={isMultiSelect && selectedIds.includes(el.id)}
+                      onGroupDragEnd={handleGroupDragEnd}
                     />
                   ),
                 )}
+              {/* 整个模块共用一个 Transformer，可以同时绑定多个节点（多选）。
+                  绑定关系由上面那个 effect 按 selectedIds 维护，这里只声明外观。 */}
+              {isEditMode && (
+                <Transformer
+                  ref={transformerRef}
+                  rotateEnabled={false}
+                  // 只有"单选一张图片且它勾了锁定比例"时才保持宽高比：文字框
+                  // 拉宽/压扁比强制保比例更常用；多选时各元素比例互不相同，
+                  // 统一锁比例没有合理答案
+                  keepRatio={!isMultiSelect && selectedElement?.type === 'image' && (selectedElement.lockAspectRatio ?? true)}
+                  boundBoxFunc={(oldBox, newBox) => {
+                    if (newBox.width < 20 || newBox.height < 20) return oldBox
+                    // 多选时不做吸附：多个元素各有各的边缘，同时吸附会互相打架
+                    if (isMultiSelect || !selectedElement) return newBox
+                    // 锁定比例时也不吸附：吸附要单独改动某一条边，必然破坏宽高比，
+                    // 跟用户明确打开的"锁定比例"开关冲突，以用户的显式选择为准
+                    if (selectedElement.type === 'image' && (selectedElement.lockAspectRatio ?? true)) return newBox
+                    return snapTransformBox(
+                      selectedElement.id,
+                      newBox,
+                      elements,
+                      stageSize,
+                      transformerRef.current,
+                      handleInteractionUpdate,
+                    )
+                  }}
+                />
+              )}
             </Layer>
             {/* 对齐辅助线/间距提示线独立一层，画在所有元素之上；listening=false
                 让这一层不参与命中测试，不会挡住底下元素的点击/拖拽 */}
             <Layer listening={false}>
               <GuideOverlay box={activeBox} guides={activeGuides} stageSize={stageSize} />
+              {marqueeRect && (
+                <Rect
+                  x={marqueeRect.x}
+                  y={marqueeRect.y}
+                  width={marqueeRect.width}
+                  height={marqueeRect.height}
+                  fill="rgba(59,130,246,0.12)"
+                  stroke="#3b82f6"
+                  strokeWidth={1}
+                  dash={[4, 4]}
+                />
+              )}
             </Layer>
           </Stage>
           {editingElement && (

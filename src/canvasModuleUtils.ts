@@ -64,8 +64,35 @@ export function loadInitialElements(
   return buildTemplate(contentKind, seed)
 }
 
-/** 简单的矩形重叠判定（AABB），不考虑旋转——够用于下面"新增元素避免完全叠在
- *  一起"这个场景，不需要真正的碰撞检测算法 */
+/**
+ * 框选：返回所有跟选框矩形有交集的元素 id。
+ * 用"有交集"而不是"完全包含在选框内"——后者要求用户把框拉得比目标还大，
+ * 对贴边的元素很难选中；主流设计工具（Figma/PPT）默认也是相交即选中。
+ * 同样用 AABB 判定，不考虑元素旋转，跟画布里其它几何判定保持一致。
+ */
+export function elementsIntersectingBox(
+  marquee: { x: number; y: number; width: number; height: number },
+  elements: CanvasElement[],
+): string[] {
+  return elements.filter((el) => boxesOverlap(marquee, el)).map((el) => el.id)
+}
+
+/** 把拖拽起点/终点两个坐标规范成一个左上角 + 正宽高的矩形（用户可以往任意
+ *  方向拉框，起点不一定是左上角） */
+export function normalizeMarquee(
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+): { x: number; y: number; width: number; height: number } {
+  return {
+    x: Math.min(start.x, end.x),
+    y: Math.min(start.y, end.y),
+    width: Math.abs(end.x - start.x),
+    height: Math.abs(end.y - start.y),
+  }
+}
+
+/** 简单的矩形重叠判定（AABB），不考虑旋转——够用于"新增元素避免完全叠在
+ *  一起"和上面的框选这两个场景，不需要真正的碰撞检测算法 */
 function boxesOverlap(
   a: { x: number; y: number; width: number; height: number },
   b: { x: number; y: number; width: number; height: number },

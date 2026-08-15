@@ -11,23 +11,28 @@ import type { CanvasElement } from '../types'
  */
 
 /**
- * 挂载 Transformer 并处理选中绑定的公共逻辑。
- * extraDeps 用于图片场景：占位矩形加载完真实图片后会切换成另一个 Konva 节点，
- * 仅靠 isSelected 不会触发重新绑定，需要额外把"是否已经是真实图片"这类信号
- * 加进依赖数组，确保 Transformer 重新指向新的节点。
+ * 把自己的 Konva 节点注册/注销到 CanvasModule 维护的节点表里。
+ *
+ * 多选（第五轮）之后 Transformer 不再由每个元素各自渲染一个，而是整个模块
+ * 共用一个、可以同时绑定多个节点（`transformer.nodes([...])`）——父组件要
+ * 绑定就必须拿得到每个元素的节点实例，所以由子组件在挂载/节点变化时主动
+ * 上报。
+ *
+ * extraDeps 用于图片场景：占位矩形加载完真实图片后渲染的 Konva 节点类型会
+ * 变（Rect -> Image），这时必须重新上报新节点，否则父组件的 Transformer 会
+ * 一直指着已经被卸载销毁的旧节点（这正是历史上"选中框跟图片对不上、像是
+ * 残留的另一层"那个 bug 的根因）。
  */
-export function useTransformable(
-  isSelected: boolean,
+export function useNodeRegistration(
+  elementId: string,
   shapeRef: React.RefObject<Konva.Node>,
-  trRef: React.RefObject<Konva.Transformer>,
+  onNodeRef: (id: string, node: Konva.Node | null) => void,
   extraDeps: unknown[] = [],
 ) {
   useEffect(() => {
-    if (isSelected && trRef.current && shapeRef.current) {
-      trRef.current.nodes([shapeRef.current])
-      trRef.current.getLayer()?.batchDraw()
-    }
-  }, [isSelected, ...extraDeps])
+    onNodeRef(elementId, shapeRef.current)
+    return () => onNodeRef(elementId, null)
+  }, [elementId, onNodeRef, ...extraDeps])
 }
 
 /**

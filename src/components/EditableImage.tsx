@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Rect, Image as KonvaImage, Transformer } from 'react-konva'
+import { Rect, Image as KonvaImage } from 'react-konva'
 import type Konva from 'konva'
 import { PLACEHOLDER_IMAGE_CONTENT } from '../types'
-import { useTransformable, setStageCursor, useDragTransformHandlers, snapTransformBox } from './canvasElementHooks'
+import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
 import { decodeGifFrames, releaseGifFrames, playGifFrames, type GifFrame } from '../gifPlayback'
 import type { EditableElementProps } from './EditableText'
 
 /**
  * 画布里的图片元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
+ * Transformer 由 CanvasModule 统一渲染（多选需要一个 Transformer 挂多个
+ * 节点），这里只把自己的 Konva 节点上报上去。
  */
 
 interface EditableImageProps extends EditableElementProps {
@@ -18,15 +20,16 @@ export default function EditableImage({
   element,
   elements,
   stageSize,
-  isSelected,
   isEditMode,
   onSelect,
   onRequestImagePick,
   onChange,
+  onNodeRef,
   onInteractionUpdate,
+  isMultiSelected,
+  onGroupDragEnd,
 }: EditableImageProps) {
   const shapeRef = useRef<Konva.Rect | Konva.Image>(null)
-  const trRef = useRef<Konva.Transformer>(null)
   // 画到 Konva Image 节点上的图源：静态图是 HTMLImageElement，动图是当前帧的
   // ImageBitmap（两者都属于 CanvasImageSource，Konva 都能直接画）
   const [displayImage, setDisplayImage] = useState<CanvasImageSource | null>(null)
@@ -35,15 +38,16 @@ export default function EditableImage({
   // 能可靠反映这一点。用来决定要不要尝试逐帧解码播放。
   const isGif = hasRealImage && element.content.startsWith('data:image/gif')
 
-  // extraDeps 必须跟着 displayImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
+  // 额外依赖必须跟着 displayImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
   // hasRealImage 在 element.content 一变成真实图片时就同步变 true，但那一刻
   // <Rect> -> <Image> 的节点类型切换还没发生——切换要等图片异步加载完、
   // displayImage 变成非 null 才真正触发。如果这里跟着 hasRealImage，等真正切换
   // 节点类型那一次渲染，hasRealImage 早已经是 true、值没有变化，effect 依赖
-  // 数组不变，React 就不会重新执行，Transformer 会一直绑定在已经被卸载/销毁的
-  // 旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另一层"这个 bug
-  // 的根因。displayImage !== null 才是跟 Rect/Image 切换时机严格同步的信号。
-  useTransformable(isEditMode && isSelected, shapeRef, trRef, [displayImage !== null])
+  // 数组不变，React 就不会重新执行，共用的 Transformer 会一直绑定在已经被
+  // 卸载/销毁的旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另
+  // 一层"这个 bug 的根因。displayImage !== null 才是跟 Rect/Image 切换时机
+  // 严格同步的信号。
+  useNodeRegistration(element.id, shapeRef, onNodeRef, [displayImage !== null])
   const { handleDragMove, handleDragEnd, handleTransformEnd } = useDragTransformHandlers(
     element,
     elements,
@@ -127,13 +131,14 @@ export default function EditableImage({
     }
   }, [hasRealImage, isGif, element.content])
 
-  const handleClick = () => {
+  const handleClick = (shiftKey: boolean) => {
     // 访客浏览模式下点击图片不做任何事——不选中、更不弹文件选择框
     if (!isEditMode) return
-    onSelect()
+    onSelect(shiftKey)
     // 仅在还是占位色块时，点击才直接弹出文件选择；已经有真实图片后，
-    // 单击只做选中，双击才重新换图——避免每次想选中/拖动图片都弹系统对话框
-    if (!hasRealImage) onRequestImagePick()
+    // 单击只做选中，双击才重新换图——避免每次想选中/拖动图片都弹系统对话框。
+    // Shift+点击是"加选到多选"的手势，这时不该弹文件选择框打断多选操作
+    if (!hasRealImage && !shiftKey) onRequestImagePick()
   }
 
   const handleDblClick = () => {
@@ -149,8 +154,8 @@ export default function EditableImage({
     rotation: element.rotation,
     // 访客浏览模式（isEditMode=false）下不可拖拽——只展示内容本身
     draggable: isEditMode,
-    onClick: handleClick,
-    onTap: handleClick,
+    onClick: (e: Konva.KonvaEventObject<MouseEvent>) => handleClick(e.evt.shiftKey),
+    onTap: () => handleClick(false),
     onDblClick: handleDblClick,
     onDblTap: handleDblClick,
     onMouseEnter: isEditMode
@@ -159,8 +164,13 @@ export default function EditableImage({
     onMouseLeave: isEditMode
       ? (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, 'default')
       : undefined,
-    onDragMove: isEditMode ? handleDragMove : undefined,
-    onDragEnd: isEditMode ? handleDragEnd : undefined,
+    // 多选时整组联动由 Konva Transformer 自己负责（见 CanvasModule 里
+    // handleGroupDragEnd 的注释），这里必须什么都不做——自己再动一次会让
+    // 非拖拽元素移动两倍距离
+    onDragMove: isEditMode && !isMultiSelected ? handleDragMove : undefined,
+    onDragEnd: isEditMode
+      ? (e: Konva.KonvaEventObject<DragEvent>) => (isMultiSelected ? onGroupDragEnd() : handleDragEnd(e))
+      : undefined,
     onTransformEnd: isEditMode ? handleTransformEnd : undefined,
   }
 
@@ -175,21 +185,6 @@ export default function EditableImage({
           stroke="#3b82f6"
           strokeWidth={1}
           {...commonProps}
-        />
-      )}
-      {isEditMode && isSelected && (
-        <Transformer
-          ref={trRef}
-          rotateEnabled={false}
-          keepRatio={element.lockAspectRatio ?? true}
-          boundBoxFunc={(oldBox, newBox) => {
-            if (newBox.width < 20 || newBox.height < 20) return oldBox
-            // 锁定比例时不做吸附：吸附会单独改动某一条边，必然破坏宽高比，
-            // 跟"锁定比例"这个用户明确打开的开关直接冲突——两者只能二选一，
-            // 用户既然锁了比例，就以保持比例为准
-            if (element.lockAspectRatio ?? true) return newBox
-            return snapTransformBox(element.id, newBox, elements, stageSize, trRef.current, onInteractionUpdate)
-          }}
         />
       )}
     </>
