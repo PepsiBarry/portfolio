@@ -175,6 +175,11 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
   // 任意形状模式：点击取景区域新增一个顶点；离第一个点足够近时视为闭合路径
   const handlePolygonClick = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shape !== 'polygon' || !rotatedCanvas) return
+    // 正在拖顶点时不加点。主要防线其实是顶点控制柄自己 stopPropagation
+    // （按在控制柄上时这个 handler 根本不会被调用，实测确认过拖拽全程不会
+    // 多出点来）；这里再判一次是廉价的保险，万一以后有人动了控制柄那边的
+    // 事件处理也不至于变成"拖一次顶点多一个点"
+    if (draggingVertexRef.current !== null) return
     const rect = e.currentTarget.getBoundingClientRect()
     const displayX = e.clientX - rect.left
     const displayY = e.clientY - rect.top
@@ -185,6 +190,46 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
       if (distDisplay < 10) return // 离起点很近就不再重复加点，用"闭合路径"按钮显式闭合
     }
     setPolygon((prev) => [...prev, { x, y }])
+  }
+
+  /**
+   * 拖动某个已经描好的顶点做微调（第七轮新增）。原来任意形状模式只能"撤销
+   * 最后一个点"或"清空重画"，描到第 8 个点才发现第 2 个点偏了就只能全部重来，
+   * 对精细调整很不友好。
+   *
+   * 记录的是"正在拖第几个顶点"的下标而不是坐标：拖动过程中直接按指针当前
+   * 位置换算出源图坐标写回该下标，不需要累加位移，也就不存在漂移问题。
+   */
+  const draggingVertexRef = useRef<number | null>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+
+  const handleVertexPointerDown = (index: number) => (e: React.PointerEvent) => {
+    e.stopPropagation() // 别让它冒泡成"在取景区域点击 = 新增一个顶点"
+    // 先记下在拖哪个点，再去抓指针：setPointerCapture 在某些情况下会抛异常
+    // （比如指针已经不存在了），抛出来会中断整个 handler。放在后面并 try 住，
+    // 即使抓不到指针，后续的 pointermove/pointerup 仍然会冒泡到取景区域那层
+    // 的 handler 上，拖拽照样能用，只是拖出元素外面时可能跟丢
+    draggingVertexRef.current = index
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      /* 抓不到就算了，不影响拖拽主流程 */
+    }
+  }
+
+  const handleVertexPointerMove = (e: React.PointerEvent) => {
+    const index = draggingVertexRef.current
+    if (index === null || !rotatedCanvas || !overlayRef.current) return
+    const rect = overlayRef.current.getBoundingClientRect()
+    const { dx: x, dy: y } = toSourceDelta(e.clientX - rect.left, e.clientY - rect.top)
+    // 夹回源图范围内，避免把顶点拖到图片外面（裁出来会是空白）
+    const clampedX = Math.min(Math.max(x, 0), rotatedCanvas.width)
+    const clampedY = Math.min(Math.max(y, 0), rotatedCanvas.height)
+    setPolygon((prev) => prev.map((p, i) => (i === index ? { x: clampedX, y: clampedY } : p)))
+  }
+
+  const handleVertexPointerUp = () => {
+    draggingVertexRef.current = null
   }
 
   const canClosePolygon = shape === 'polygon' && polygon.length >= 3
@@ -245,10 +290,17 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
             <canvas ref={displayCanvasRef} className="absolute left-0 top-0 border border-gray-300" />
             {shape === 'polygon' ? (
               <div
+                ref={overlayRef}
                 className="absolute left-0 top-0 h-full w-full cursor-crosshair"
                 onPointerDown={handlePolygonClick}
+                onPointerMove={handleVertexPointerMove}
+                onPointerUp={handleVertexPointerUp}
               >
-                <PolygonOverlay polygon={polygon} displayScale={displayScale} />
+                <PolygonOverlay
+                  polygon={polygon}
+                  displayScale={displayScale}
+                  onVertexPointerDown={handleVertexPointerDown}
+                />
               </div>
             ) : (
               box && (
@@ -265,7 +317,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
 
         {shape === 'polygon' && (
           <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
-            <span>已描 {polygon.length} 个点，点击取景区域继续描点，离起点近会自动闭合</span>
+            <span>已描 {polygon.length} 个点，点击取景区域继续描点，拖动圆点可微调位置</span>
             <button
               type="button"
               onClick={() => setPolygon((prev) => prev.slice(0, -1))}
@@ -366,17 +418,45 @@ function BoxOverlay({
   )
 }
 
-/** 任意形状模式的可视化：已描的点 + 连线，用一个跟取景区域等大的 SVG 覆盖层画 */
-function PolygonOverlay({ polygon, displayScale }: { polygon: CropPolygon; displayScale: number }) {
+/**
+ * 任意形状模式的可视化：已描的点 + 连线。
+ * 形状本身（填充 + 连线）用一个 pointer-events:none 的 SVG 画，不参与命中
+ * 测试，免得挡住"点击取景区域加点"；顶点控制柄则是一组真实的 DOM 元素叠在
+ * 上面，这样才能各自接收 pointer 事件被拖动（第七轮新增的顶点微调能力）。
+ * 用 DOM 而不是 SVG <circle> 是因为拖拽需要 setPointerCapture，DOM 元素上
+ * 用起来更直接。
+ */
+function PolygonOverlay({
+  polygon,
+  displayScale,
+  onVertexPointerDown,
+}: {
+  polygon: CropPolygon
+  displayScale: number
+  onVertexPointerDown: (index: number) => (e: React.PointerEvent) => void
+}) {
   if (polygon.length === 0) return null
   const points = polygon.map((p) => `${p.x * displayScale},${p.y * displayScale}`).join(' ')
   return (
-    <svg className="pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible">
-      <polygon points={points} fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth={2} />
+    <>
+      <svg className="pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible">
+        <polygon points={points} fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth={2} />
+      </svg>
       {polygon.map((p, i) => (
-        <circle key={i} cx={p.x * displayScale} cy={p.y * displayScale} r={4} fill="#3b82f6" />
+        <div
+          key={i}
+          onPointerDown={onVertexPointerDown(i)}
+          title={`拖动可微调第 ${i + 1} 个点`}
+          // 视觉上是个 10px 的小圆点（跟裁切框把手一个量级，太大会互相重叠、
+          // 挡住取景区域反而更难精确操作）；外面套一圈透明的 padding 把实际
+          // 可点区域放大到 20px，兼顾"看着精致"和"拖得中"
+          className="absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full p-[5px] active:cursor-grabbing"
+          style={{ left: p.x * displayScale, top: p.y * displayScale }}
+        >
+          <div className="h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-500 shadow" />
+        </div>
       ))}
-    </svg>
+    </>
   )
 }
 
