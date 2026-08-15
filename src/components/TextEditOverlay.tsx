@@ -38,7 +38,7 @@ export default function TextEditOverlay({ editingElement, overlayRef, onChange }
             fontSize: Number(e.target.value) || 1,
           })
         }
-        className="w-16 rounded border border-blue-400 px-1 text-xs"
+        className="w-16 rounded border border-accent px-1 text-xs"
         title="字号"
       />
       <textarea
@@ -50,7 +50,7 @@ export default function TextEditOverlay({ editingElement, overlayRef, onChange }
           height: Math.max(editingElement.height, 40),
           fontSize: editingElement.fontSize ?? 20,
         }}
-        className="resize-none rounded border border-blue-400 bg-white p-1 leading-tight outline-none"
+        className="resize-none rounded border border-accent bg-surface p-1 leading-tight outline-none"
       />
     </div>
   )

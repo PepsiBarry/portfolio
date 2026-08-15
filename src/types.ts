@@ -35,8 +35,13 @@ export const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
 
 /**
- * 网站背景：纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）/ Unsplash
- * 在线图库五种。
+ * 网站背景：跟随主题 / 纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）/
+ * Unsplash 在线图库六种。
+ * - type "theme"：跟随深浅色主题，用 CSS 令牌 `--bg-page`（第四轮新增，
+ *   也是没有配置 background 字段时的默认值）。**这是唯一会跟着 dark 模式
+ *   变的背景类型**——其余几种都是用户显式指定的具体颜色/图片/视频，属于
+ *   用户内容，不该被主题反转（同一个原则见第五轮画布文字颜色的处理）。
+ *   value 不使用，留空字符串。
  * - type "color"：value 是十六进制颜色值（比如 "#f5f5f5"）。
  * - type "image"：value 是图片的 base64 data URL（写入前已经过
  *   src/imageProcessing.ts 的大小校验 + 等比缩放，跟画布图片元素共用
@@ -55,7 +60,7 @@ export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
  *   src/unsplash.ts 和 src/components/UnsplashAttribution.tsx）。
  */
 export interface ProfileBackground {
-  type: 'color' | 'image' | 'animated' | 'video' | 'unsplash'
+  type: 'theme' | 'color' | 'image' | 'animated' | 'video' | 'unsplash'
   value: string
   /** 仅 type "unsplash" 使用：署名和还原所需的元数据。其它类型不写这个字段 */
   unsplash?: UnsplashBackgroundMeta

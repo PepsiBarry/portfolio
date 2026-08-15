@@ -29,6 +29,39 @@
       name="twitter:description"
       content="赵柏闻的个人作品集：技术背景扎实的产品/项目型人才，涵盖 AI 内容生成平台、ROS2 仓储机器人、STM32 物联网、C# 测试数据分析等项目。"
     />
+
+    <!--
+      防止 dark 模式刷新时闪一下白屏（第四轮）。
+
+      这段脚本必须满足三个条件，缺一不可：
+        1. 内联（不是外部文件）——外部文件要多一次网络往返，那段时间里
+           页面已经用默认的浅色画出来了，闪烁照样发生；
+        2. 同步（不带 defer/async）——必须在浏览器渲染第一帧之前跑完；
+        3. 在 React 挂载之前——所以放在 <head> 里而不是 <body> 末尾。
+
+      正因为这三条，它没法 import src/theme.ts，只能把那边的逻辑重写一遍。
+      **改这里的 key / 属性名 / 默认值，src/theme.ts 里要同步改。**
+
+      try/catch 是必须的：隐私模式下读 localStorage 会直接抛异常，不接住
+      的话整个页面在第一行脚本就挂了。
+    -->
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('portfolio-theme')
+          var preference = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+          var resolved =
+            preference === 'system'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : preference
+          document.documentElement.dataset.theme = resolved
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

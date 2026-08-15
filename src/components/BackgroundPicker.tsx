@@ -52,8 +52,9 @@ interface BackgroundPickerProps {
 
 export default function BackgroundPicker({ background, onChange, onClose }: BackgroundPickerProps) {
   // 打开面板时默认停在跟当前背景类型一致的 tab，而不是总是回到"纯色"——
-  // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab
-  const [tab, setTab] = useState<Tab>(background.type)
+  // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab。
+  // "跟随主题"没有自己的 tab（它是"纯色"tab 里的第一个选项），所以映射到 color
+  const [tab, setTab] = useState<Tab>(background.type === 'theme' ? 'color' : background.type)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const videoInputRef = useRef<HTMLInputElement>(null)
   // 跟 CanvasModule 的图片元素共用同一个裁切面板组件（src/components/ImageCropModal.tsx），
@@ -122,14 +123,14 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
   return (
     <PopoverShell title="更换背景" onClose={onClose} widthClass="w-80">
       {/* min-h-[44px]：触屏最小可点击尺寸（UX_REVIEW.md F7） */}
-      <div className="mb-3 flex gap-1 border-b border-gray-200">
+      <div className="mb-3 flex gap-1 border-b border-line">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
             className={`min-h-[44px] flex-1 border-b-2 px-2 py-1.5 text-xs ${
-              tab === t.id ? 'border-blue-500 font-medium text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700'
+              tab === t.id ? 'border-accent font-medium text-accent' : 'border-transparent text-ink-soft hover:text-ink'
             }`}
           >
             {t.label}
@@ -139,6 +140,20 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
 
       {tab === 'color' && (
         <div className="flex flex-wrap gap-2">
+          {/* "跟随主题"排在最前面，是推荐选项也是默认值（第四轮）：选了它
+              页面底色才会跟着深/浅色主题切换。下面 8 个固定色块是用户显式
+              指定的具体颜色，属于用户内容，**不会**跟着主题反转——这跟
+              画布里文字颜色的处理是同一个原则 */}
+          <button
+            type="button"
+            onClick={() => onChange({ type: 'theme', value: '' })}
+            title="页面底色跟随深浅色主题自动切换"
+            className={`flex h-11 min-w-11 items-center gap-1 rounded border-2 px-2 text-[11px] text-ink ${
+              background.type === 'theme' ? 'border-accent' : 'border-line'
+            } bg-page`}
+          >
+            🌗 跟随主题
+          </button>
           {PRESET_COLORS.map((color) => (
             <button
               key={color}
@@ -146,7 +161,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
               onClick={() => onChange({ type: 'color', value: color })}
               title={color}
               className={`h-11 w-11 rounded border-2 ${
-                background.type === 'color' && background.value === color ? 'border-blue-500' : 'border-gray-200'
+                background.type === 'color' && background.value === color ? 'border-accent' : 'border-line'
               }`}
               style={{ backgroundColor: color }}
             />
@@ -156,12 +171,12 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
 
       {tab === 'image' && (
         <div>
-          <div className="mb-1 text-xs text-gray-500">静态图片/GIF，铺满页面居中显示</div>
-          {compressionToast && <div className="mb-1.5 text-xs text-emerald-600">{compressionToast}</div>}
+          <div className="mb-1 text-xs text-ink-soft">静态图片/GIF，铺满页面居中显示</div>
+          {compressionToast && <div className="mb-1.5 text-xs text-success">{compressionToast}</div>}
           <button
             type="button"
             onClick={() => imageInputRef.current?.click()}
-            className="min-h-[44px] w-full rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+            className="min-h-[44px] w-full rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated"
           >
             {background.type === 'image' ? '重新上传图片' : '上传图片'}
           </button>
@@ -171,7 +186,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
 
       {tab === 'animated' && (
         <div>
-          <div className="mb-1.5 text-xs text-gray-500">代码生成的动画背景，自动遵循系统"减少动态效果"设置</div>
+          <div className="mb-1.5 text-xs text-ink-soft">代码生成的动画背景，自动遵循系统"减少动态效果"设置</div>
           <div className="grid grid-cols-3 gap-2">
             {ANIMATED_BACKGROUND_PRESETS.map((preset) => (
               <button
@@ -180,8 +195,8 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
                 onClick={() => onChange({ type: 'animated', value: preset.id })}
                 className={`flex min-h-[44px] flex-col items-center gap-1 rounded border-2 p-1 text-[11px] ${
                   background.type === 'animated' && background.value === preset.id
-                    ? 'border-blue-500'
-                    : 'border-gray-200 hover:border-gray-300'
+                    ? 'border-accent'
+                    : 'border-line hover:border-line-strong'
                 }`}
               >
                 <span className="h-10 w-full rounded" style={{ background: preset.swatch }} />
@@ -194,14 +209,14 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
 
       {tab === 'video' && (
         <div>
-          <div className="mb-1 text-xs text-gray-500">
+          <div className="mb-1 text-xs text-ink-soft">
             上传视频或 GIF 当背景，铺满页面自动循环播放，20MB 以内
           </div>
-          {videoError && <div className="mb-1.5 rounded bg-red-50 px-2 py-1 text-xs text-red-600">{videoError}</div>}
+          {videoError && <div className="mb-1.5 rounded bg-danger-soft px-2 py-1 text-xs text-danger">{videoError}</div>}
           <button
             type="button"
             onClick={() => videoInputRef.current?.click()}
-            className="min-h-[44px] w-full rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+            className="min-h-[44px] w-full rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated"
           >
             {background.type === 'video' ? '重新上传视频/GIF' : '上传视频/GIF'}
           </button>

@@ -257,7 +257,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] rounded border border-gray-400 px-4 py-2 text-sm hover:bg-gray-100"
+            className="min-h-[44px] rounded border border-line-strong px-4 py-2 text-sm hover:bg-elevated"
           >
             取消
           </button>
@@ -265,7 +265,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
             type="button"
             onClick={handleConfirm}
             disabled={!canConfirm}
-            className="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-40"
+            className="min-h-[44px] rounded bg-accent px-4 py-2 text-sm text-accent-ink hover:opacity-90 disabled:opacity-40"
           >
             确认裁切
           </button>
@@ -273,7 +273,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
       }
     >
       <div className="flex flex-col gap-3">
-        {error && <div className="rounded bg-red-50 px-2 py-1 text-xs text-red-600">{error}</div>}
+        {error && <div className="rounded bg-danger-soft px-2 py-1 text-xs text-danger">{error}</div>}
 
         {/* 形状选择 */}
         <div className="flex flex-wrap gap-1.5">
@@ -283,7 +283,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
               type="button"
               onClick={() => setShape(s)}
               className={`min-h-[44px] rounded border px-2.5 py-1 text-xs ${
-                shape === s ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-300 hover:bg-gray-50'
+                shape === s ? 'border-accent bg-accent-soft text-accent' : 'border-line hover:bg-elevated'
               }`}
             >
               {SHAPE_LABELS[s]}
@@ -304,7 +304,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
           >
-            <canvas ref={displayCanvasRef} className="absolute left-0 top-0 border border-gray-300" />
+            <canvas ref={displayCanvasRef} className="absolute left-0 top-0 border border-line" />
             {shape === 'polygon' ? (
               <div
                 ref={overlayRef}
@@ -333,13 +333,13 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
         </div>
 
         {shape === 'polygon' && (
-          <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
+          <div className="flex items-center justify-center gap-2 text-xs text-ink-soft">
             <span>已描 {polygon.length} 个点，点击取景区域继续描点，拖动圆点可微调位置</span>
             <button
               type="button"
               onClick={() => setPolygon((prev) => prev.slice(0, -1))}
               disabled={polygon.length === 0}
-              className="min-h-[44px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-[44px] rounded border border-line px-2 py-1 hover:bg-elevated disabled:opacity-40"
             >
               撤销上一个点
             </button>
@@ -347,7 +347,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
               type="button"
               onClick={() => setPolygon([])}
               disabled={polygon.length === 0}
-              className="min-h-[44px] rounded border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-[44px] rounded border border-line px-2 py-1 hover:bg-elevated disabled:opacity-40"
             >
               清空重画
             </button>
@@ -359,17 +359,17 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
           <button
             type="button"
             onClick={() => setRotation((r) => (r + 90) % 360)}
-            className="min-h-[44px] rounded border border-gray-400 px-3 py-1.5 text-xs hover:bg-gray-100"
+            className="min-h-[44px] rounded border border-line-strong px-3 py-1.5 text-xs hover:bg-elevated"
           >
             ↻ 旋转 90°
           </button>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">预览</span>
+            <span className="text-xs text-ink-soft">预览</span>
             <canvas
               ref={previewCanvasRef}
               width={72}
               height={72}
-              className="rounded border border-gray-300 bg-[conic-gradient(#e5e7eb_25%,white_0_50%,#e5e7eb_0_75%,white_0)] bg-[length:12px_12px]"
+              className="rounded border border-line transparency-grid"
             />
           </div>
         </div>
@@ -402,10 +402,10 @@ function BoxOverlay({
   // （h-4 w-4 -> h-5 w-5），是 UX_REVIEW.md F7 里有意不套用 44px 通用标准的
   // 一处例外（跟主流图片编辑器的裁切把手大小是同一个量级）
   const handleClass =
-    'absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-500 bg-white'
+    'absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-surface'
   return (
     <div
-      className="absolute cursor-move border-2 border-blue-500 bg-blue-500/10"
+      className="absolute cursor-move border-2 border-accent bg-accent/10"
       style={style}
       onPointerDown={onPointerDownBox('move')}
     >
@@ -452,7 +452,11 @@ function PolygonOverlay({
           className="absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full p-[5px] active:cursor-grabbing"
           style={{ left: p.x * displayScale, top: p.y * displayScale }}
         >
-          <div className="h-2.5 w-2.5 rounded-full border-2 border-white bg-blue-500 shadow" />
+          {/* border-white 是"全站颜色走令牌"的有意例外（第四轮）：这个圆点
+              压在**用户任选的照片**上，不是压在主题化的界面底板上。白色描边
+              的作用是在任何底图上都把圆点跟背景分开，跟当前是 light 还是
+              dark 模式无关——跟着主题走反而会在深色照片上糊成一团 */}
+          <div className="h-2.5 w-2.5 rounded-full border-2 border-white bg-accent shadow" />
         </div>
       ))}
     </>

@@ -31,12 +31,12 @@ export default function CanvasToolbar({
 }: CanvasToolbarProps) {
   return (
     <>
-      <div className="flex-none text-xs text-gray-500">
+      <div className="flex-none text-xs text-ink-soft">
         拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，Ctrl+Z 撤销，改完点击"保存"
       </div>
       {/* 压缩前后对比提示，选图/裁切确认之后短暂出现——不是黑箱操作，
           让用户知道图片体积发生了什么变化（第五轮） */}
-      {compressionToast && <div className="flex-none text-xs text-emerald-600">{compressionToast}</div>}
+      {compressionToast && <div className="flex-none text-xs text-success">{compressionToast}</div>}
       {/* flex-wrap：窄屏下按钮排不下一整行时自动换行，而不是被截断或挤出模块边界
           （第四轮响应式要求的"编辑工具栏在窄屏下不被裁切"）；min-h-[44px]
           保证触屏下不小于通用最小可点击尺寸（UX_REVIEW.md F7） */}
@@ -44,14 +44,14 @@ export default function CanvasToolbar({
         <button
           type="button"
           onClick={onAddText}
-          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+          className="min-h-[44px] rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated"
         >
           + 添加文字
         </button>
         <button
           type="button"
           onClick={onAddImage}
-          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
+          className="min-h-[44px] rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated"
         >
           + 添加图片
         </button>
@@ -63,7 +63,7 @@ export default function CanvasToolbar({
           disabled={!canUndo}
           title="撤销（Ctrl+Z）"
           aria-label="撤销"
-          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent"
+          className="min-h-[44px] rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated disabled:opacity-40 disabled:hover:bg-transparent"
         >
           ↶ 撤销
         </button>
@@ -73,7 +73,7 @@ export default function CanvasToolbar({
           disabled={!canRedo}
           title="重做（Ctrl+Shift+Z / Ctrl+Y）"
           aria-label="重做"
-          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent"
+          className="min-h-[44px] rounded border border-line-strong px-2 py-1 text-xs hover:bg-elevated disabled:opacity-40 disabled:hover:bg-transparent"
         >
           ↷ 重做
         </button>
@@ -81,7 +81,7 @@ export default function CanvasToolbar({
       {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西。
           min-h-[44px] + 整个 label 可点击（不止原生 checkbox 那一小块）扩大触控区域 */}
       {selectedElement?.type === 'image' && (
-        <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-gray-600">
+        <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-ink-soft">
           <input
             type="checkbox"
             checked={selectedElement.lockAspectRatio ?? true}

@@ -9,6 +9,7 @@ import AnimatedBackground from './components/AnimatedBackground'
 import VideoBackground from './components/VideoBackground'
 import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
+import ThemeToggle from './components/ThemeToggle'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
@@ -208,8 +209,13 @@ function buildStackedLayout(modules: LayoutModuleConfig[], cols: number, perRow:
  * "上传视频"这两种需要渲染真实 DOM 节点（canvas/video/多层 div），
  * 不是几个内联样式属性能表达的，交给 renderBackgroundLayer 处理，
  * 这里对它们统一返回空对象（透明，让下面渲染的背景层透出来）。
- * value 为空字符串（比如还没选过背景图就切到 image 类型，理论上不会
- * 发生，但防御一下）时回退成白色，不留下一片没有背景色/背景图的区域。
+ *
+ * "跟随主题"（第四轮新增，也是默认值）同样返回空对象：页面底色由
+ * index.css 里 `body { background-color: var(--bg-page) }` 提供，切换深浅
+ * 主题时自动跟着变。value 为空字符串（比如还没选过背景图就切到 image
+ * 类型，理论上不会发生，但防御一下）时也走这条路，不留下一片没有背景的
+ * 区域，而且比原来无条件回退成白色更合适——dark 模式下突然刷一块纯白
+ * 是最刺眼的一种坏情况。
  */
 function backgroundStyle(background: ProfileBackground): React.CSSProperties {
   if (background.type === 'image' && background.value) {
@@ -220,10 +226,10 @@ function backgroundStyle(background: ProfileBackground): React.CSSProperties {
       backgroundRepeat: 'no-repeat',
     }
   }
-  if (background.type === 'animated' || background.type === 'video' || background.type === 'unsplash') {
-    return {}
+  if (background.type === 'color' && background.value) {
+    return { backgroundColor: background.value }
   }
-  return { backgroundColor: background.value || '#ffffff' }
+  return {}
 }
 
 /** "预设动画"/"上传视频" 这两种背景需要渲染真实 DOM 节点（fixed 铺满整个视口，
@@ -262,9 +268,11 @@ function App() {
   const [isEditMode] = useState(getIsEditMode)
   const [profileData, setProfileData] = useState<ProfileSeed>(() => {
     const seed = profileSeedJson as ProfileSeed
-    // background 字段是这轮新加的；旧的 profile.json（比如别人早先 fork 时还没有
-    // 这个字段）加载进来会是 undefined，这里兜底成默认白色，避免直接崩掉
-    return { ...seed, background: seed.background ?? { type: 'color', value: '#ffffff' } }
+    // background 字段是后加的；旧的 profile.json（比如别人早先 fork 时还没有
+    // 这个字段）加载进来会是 undefined，这里兜底成"跟随主题"，避免直接崩掉。
+    // 第四轮把兜底值从写死的白色改成了"跟随主题"——dark 模式下刷一块纯白
+    // 是最刺眼的一种坏情况
+    return { ...seed, background: seed.background ?? { type: 'theme', value: '' } }
   })
   const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
@@ -336,35 +344,40 @@ function App() {
         <UnsplashAttribution meta={profileData.background.unsplash} />
       )}
       <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold sm:text-2xl">{profileData.name} 的作品集</h1>
-        {isEditMode && (
-          <div className="flex flex-none flex-wrap items-center gap-2">
-            <div className="relative">
+        <h1 className="text-xl font-bold text-ink sm:text-2xl">{profileData.name} 的作品集</h1>
+        {/* 主题切换：编辑模式和访客模式都有（第四轮）。访客也应该能按自己的
+            习惯看这个站，深浅色不是编辑功能。访客模式下这里就只有这一个按钮 */}
+        <div className="flex flex-none flex-wrap items-center gap-2">
+          <ThemeToggle />
+          {isEditMode && (
+            <>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowBackgroundPicker((prev) => !prev)}
+                  className="min-h-[44px] rounded border border-line-strong bg-surface px-3 py-2 text-sm text-ink hover:bg-elevated"
+                >
+                  🎨 更换背景
+                </button>
+                {showBackgroundPicker && (
+                  <BackgroundPicker
+                    background={profileData.background}
+                    onChange={handleBackgroundChange}
+                    onClose={() => setShowBackgroundPicker(false)}
+                  />
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setShowBackgroundPicker((prev) => !prev)}
-                className="min-h-[44px] rounded border border-gray-400 bg-white px-3 py-2 text-sm hover:bg-gray-100"
+                onClick={handleExportConfig}
+                className="min-h-[44px] rounded bg-success-solid px-4 py-2 text-sm font-medium text-on-solid hover:opacity-90"
+                title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
               >
-                🎨 更换背景
+                ⬇ 导出配置
               </button>
-              {showBackgroundPicker && (
-                <BackgroundPicker
-                  background={profileData.background}
-                  onChange={handleBackgroundChange}
-                  onClose={() => setShowBackgroundPicker(false)}
-                />
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={handleExportConfig}
-              className="min-h-[44px] rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
-              title="把当前编辑内容导出成 profile.json / content.json / layout.json，下载后手动替换 /config 目录下的同名文件并提交仓库"
-            >
-              ⬇ 导出配置
-            </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。
           ResponsiveGridLayout（WidthProvider 包过的 Responsive）会量这个容器的
@@ -373,7 +386,7 @@ function App() {
           滚动条（UX_REVIEW.md F11），也不会在窄屏上维持桌面列数挤成一团。 */}
       <div className="w-full" style={{ maxWidth: GRID_MAX_WIDTH }}>
         <ResponsiveGridLayout
-          className="border border-dashed border-gray-300"
+          className="border border-dashed border-line"
           layouts={{
             lg: toLgLayout(layoutModules),
             // 平板两个一排、手机一个一排纵向堆叠，都是从桌面布局派生的，见

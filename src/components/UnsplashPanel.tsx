@@ -100,11 +100,11 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
   /* --- 状态 1：未配置 key。降级路径，必须不崩溃、给出申请地址 --- */
   if (!keyConfigured) {
     return (
-      <div className="space-y-2 text-xs text-gray-600">
-        <p className="font-medium text-gray-700">还没有配置 Unsplash Access Key</p>
+      <div className="space-y-2 text-xs text-ink-soft">
+        <p className="font-medium text-ink">还没有配置 Unsplash Access Key</p>
         <p className="leading-relaxed">
-          在项目根目录新建 <code className="rounded bg-gray-100 px-1">.env.local</code>，写上
-          <code className="mt-1 block rounded bg-gray-100 px-1 py-0.5">VITE_UNSPLASH_ACCESS_KEY=你的key</code>
+          在项目根目录新建 <code className="rounded bg-elevated px-1">.env.local</code>，写上
+          <code className="mt-1 block rounded bg-elevated px-1 py-0.5">VITE_UNSPLASH_ACCESS_KEY=你的key</code>
           然后重启开发服务器即可启用在线图库搜索。
         </p>
         <p>
@@ -113,12 +113,12 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
             href={UNSPLASH_DEVELOPERS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-blue-600 underline hover:text-blue-700"
+            className="text-accent underline hover:text-accent"
           >
             unsplash.com/developers
           </a>
         </p>
-        <p className="text-gray-400">不配置也不影响其它几种背景的使用。</p>
+        <p className="text-ink-muted">不配置也不影响其它几种背景的使用。</p>
       </div>
     )
   }
@@ -132,25 +132,25 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="搜索关键词，比如 mountain / desk"
-        className="min-h-[44px] w-full rounded border border-gray-300 px-2 py-1 text-xs placeholder:text-gray-400 focus:border-blue-500 focus:outline-none"
+        className="min-h-[44px] w-full rounded border border-line px-2 py-1 text-xs placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
 
       {/* 状态 2：加载中（首屏） */}
-      {status === 'loading' && <p className="py-3 text-center text-xs text-gray-500">搜索中…</p>}
+      {status === 'loading' && <p className="py-3 text-center text-xs text-ink-soft">搜索中…</p>}
 
       {/* 状态 5：请求失败 */}
       {status === 'error' && (
-        <div className="rounded bg-red-50 px-2 py-1.5 text-xs leading-relaxed text-red-600">{errorText}</div>
+        <div className="rounded bg-danger-soft px-2 py-1.5 text-xs leading-relaxed text-danger">{errorText}</div>
       )}
 
       {/* 状态 4：无结果 */}
       {status === 'loaded' && photos.length === 0 && (
-        <p className="py-3 text-center text-xs text-gray-500">没有找到相关图片，换个关键词试试。</p>
+        <p className="py-3 text-center text-xs text-ink-soft">没有找到相关图片，换个关键词试试。</p>
       )}
 
       {/* 初始态：还没输入关键词 */}
       {status === 'idle' && (
-        <p className="py-3 text-center text-xs text-gray-400">输入关键词搜索 Unsplash 图库</p>
+        <p className="py-3 text-center text-xs text-ink-muted">输入关键词搜索 Unsplash 图库</p>
       )}
 
       {/* 状态 3：有结果 */}
@@ -163,7 +163,7 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
               onClick={() => handleSelect(photo)}
               title={photo.alt || `Photo by ${photo.photographerName}`}
               className={`relative aspect-square overflow-hidden rounded border-2 ${
-                selectedPhotoId === photo.id ? 'border-blue-500' : 'border-transparent hover:border-gray-300'
+                selectedPhotoId === photo.id ? 'border-accent' : 'border-transparent hover:border-line-strong'
               }`}
               // 缩略图加载前先铺 Unsplash 返回的主色调，避免一格格白块闪一下
               style={{ backgroundColor: photo.color }}
@@ -184,14 +184,14 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
           type="button"
           onClick={() => void runSearch(query, page + 1, true)}
           disabled={loadingMore}
-          className="min-h-[44px] w-full rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-50 disabled:opacity-50"
+          className="min-h-[44px] w-full rounded border border-line px-2 py-1 text-xs hover:bg-elevated disabled:opacity-50"
         >
           {loadingMore ? '加载中…' : '加载更多'}
         </button>
       )}
 
       {photos.length > 0 && (
-        <p className="text-[11px] leading-relaxed text-gray-400">
+        <p className="text-[11px] leading-relaxed text-ink-muted">
           图片来自 Unsplash，选用后页面右下角会显示摄影师署名——这是 Unsplash 的使用条款要求，请勿移除。
         </p>
       )}

@@ -556,7 +556,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     // 不知道这件事）。访客模式没有编辑能力，不需要这个提示。
     <div
       className={`flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border p-2 ${
-        isEditMode && isDirty ? 'border-orange-400' : 'border-gray-300'
+        isEditMode && isDirty ? 'border-warning' : 'border-line'
       }`}
     >
       {isEditMode && (
@@ -595,7 +595,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           <Stage
             width={stageSize.width}
             height={stageSize.height}
-            className="border border-dashed border-gray-400 bg-white"
+            className="border border-dashed border-line-strong bg-surface"
             onMouseDown={handleStageMouseDown}
             onMouseMove={handleStageMouseMove}
             onMouseUp={handleStageMouseUp}
@@ -721,14 +721,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           <button
             type="button"
             onClick={handleSave}
-            className={`min-h-[44px] flex-none rounded px-3 py-1.5 text-xs text-white ${
+            className={`min-h-[44px] flex-none rounded px-3 py-1.5 text-xs text-on-solid ${
               saveStatus === 'saved'
-                ? 'bg-green-600'
+                ? 'bg-success-solid'
                 : saveStatus === 'error'
-                  ? 'bg-red-600'
+                  ? 'bg-danger-solid'
                   : isDirty
-                    ? 'bg-orange-500 hover:bg-orange-600'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-warning-solid hover:opacity-90'
+                    : 'bg-accent hover:opacity-90'
             }`}
           >
             {saveStatus === 'saved'

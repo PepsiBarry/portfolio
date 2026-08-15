@@ -33,20 +33,20 @@ interface ModalShellProps {
 export default function ModalShell({ title, onClose, children, footer, widthClass = 'max-w-lg' }: ModalShellProps) {
   return (
     <div className="overlay-scrim">
-      <div className={`overlay-panel w-full ${widthClass} rounded-lg bg-white shadow-xl`}>
-        <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-gray-200 px-4 py-2">
-          <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+      <div className={`overlay-panel w-full ${widthClass} rounded-lg bg-surface shadow-xl`}>
+        <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-line px-4 py-2">
+          <h2 className="text-sm font-semibold text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
+            className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-ink-muted hover:text-ink"
           >
             关闭
           </button>
         </div>
         <div className="overlay-body px-4 py-3">{children}</div>
         {footer && (
-          <div className="overlay-foot flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-4 py-2.5">
+          <div className="overlay-foot flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-2.5">
             {footer}
           </div>
         )}
@@ -76,14 +76,14 @@ export function PopoverShell({
 }) {
   return (
     <div
-      className={`popover-panel absolute right-0 top-full z-50 mt-2 ${widthClass} max-w-[calc(100vw-1.5rem)] rounded-lg border border-gray-300 bg-white shadow-lg`}
+      className={`popover-panel absolute right-0 top-full z-50 mt-2 ${widthClass} max-w-[calc(100vw-1.5rem)] rounded-lg border border-line bg-surface shadow-lg`}
     >
-      <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-gray-200 px-3 py-1.5">
-        <span className="text-xs font-medium text-gray-700">{title}</span>
+      <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-line px-3 py-1.5">
+        <span className="text-xs font-medium text-ink">{title}</span>
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
+          className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-ink-muted hover:text-ink"
         >
           关闭
         </button>

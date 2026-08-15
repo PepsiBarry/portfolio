@@ -77,12 +77,12 @@
 
 ## 第四轮：Dark 模式基础设施（暂不动画布内部）
 
-- [ ] 4-1 颜色令牌化：`--bg-page` `--bg-surface` `--bg-elevated` `--text-primary` `--text-secondary` `--text-disabled` `--border` `--border-strong` `--accent` `--accent-text` `--shadow` `--overlay-scrim`，`:root` light / `[data-theme="dark"]` dark，并设 `color-scheme`
-- [ ] 4-2 主题状态管理：`'system' | 'light' | 'dark'` 三态存 localStorage，默认 system，监听 `matchMedia` 的 change 事件实时跟随
-- [ ] 4-3 防刷新闪烁：`index.html` `<head>` 内联脚本，React 挂载前写 `data-theme` 到 `<html>`
-- [ ] 4-4 切换入口：编辑模式工具栏 + 访客模式页面各一个，三态循环，图标/文字区分 + title 提示
-- [ ] 4-5 清理硬编码颜色：grep 所有 `.tsx`/`.css` 的十六进制、`rgb()`、`white`/`black`，除画布内容色外全替换成变量；SESSION_SUMMARY 列出改了哪些文件和故意保留的例外
-- [ ] 4-6 切换动画：背景色/文字色 200ms 过渡，`prefers-reduced-motion` 时关掉
+- [x] 4-1 颜色令牌化：`--bg-page` `--bg-surface` `--bg-elevated` `--text-primary` `--text-secondary` `--text-disabled` `--border` `--border-strong` `--accent` `--accent-text` `--shadow` `--overlay-scrim`，`:root` light / `[data-theme="dark"]` dark，并设 `color-scheme`
+- [x] 4-2 主题状态管理：`'system' | 'light' | 'dark'` 三态存 localStorage，默认 system，监听 `matchMedia` 的 change 事件实时跟随
+- [x] 4-3 防刷新闪烁：`index.html` `<head>` 内联脚本，React 挂载前写 `data-theme` 到 `<html>`
+- [x] 4-4 切换入口：编辑模式工具栏 + 访客模式页面各一个，三态循环，图标/文字区分 + title 提示
+- [x] 4-5 清理硬编码颜色：grep 所有 `.tsx`/`.css` 的十六进制、`rgb()`、`white`/`black`，除画布内容色外全替换成变量；SESSION_SUMMARY 列出改了哪些文件和故意保留的例外
+- [x] 4-6 切换动画：背景色/文字色 200ms 过渡，`prefers-reduced-motion` 时关掉
 
 ---
 

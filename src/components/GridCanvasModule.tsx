@@ -40,12 +40,12 @@ export default function GridCanvasModule({
   isEditMode,
 }: GridCanvasModuleProps) {
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm">
       {/* 访客浏览模式下这条手柄条不再是拖拽入口（外层 GridLayout 也已经
           isDraggable={false}），去掉 ⠿ 图标和 cursor-move，避免视觉上暗示
           "这个能拖"这个实际不存在的能力 */}
       <div
-        className={`grid-drag-handle flex-none select-none border-b border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-500 ${
+        className={`grid-drag-handle flex-none select-none border-b border-line bg-elevated px-2 py-1 text-xs text-ink-soft ${
           isEditMode ? 'cursor-move' : ''
         }`}
       >
