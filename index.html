@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 有意**不加** user-scalable=no / maximum-scale：画布是按 440px 设计
+         宽度等比缩放的，在 375px 的手机上缩放比约 0.75，模板里 11~14 的
+         设计字号实际只渲染成 8~10px（实测）。这种时候用户双指放大来看是
+         唯一的补救手段，禁掉缩放等于把这条路也堵死。任何时候都不要往这行
+         里加禁止缩放的参数（第六轮 6-3）。 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <title>赵柏闻 - 作品集</title>

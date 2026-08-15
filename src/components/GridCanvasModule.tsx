@@ -29,6 +29,13 @@ interface GridCanvasModuleProps {
   onSave: (elements: CanvasElement[]) => void
   /** 站主编辑模式（?edit=1）还是访客浏览模式，透传给 CanvasModule，也控制这里拖拽手柄条自己的视觉提示 */
   isEditMode: boolean
+  /**
+   * 是否撑满父容器高度。在 react-grid-layout 的网格项里必须是 true——网格项
+   * 的高度由 RGL 按行数算好写在内联样式上，模块要填满它。窄屏纵向堆叠时
+   * （第六轮）没有外部给定高度，必须是 false，让模块按内容自然撑开，
+   * 否则 `h-full` 在一个高度 auto 的父节点里会解析成 0，模块直接不可见。
+   */
+  fillHeight?: boolean
 }
 
 export default function GridCanvasModule({
@@ -38,9 +45,14 @@ export default function GridCanvasModule({
   label,
   onSave,
   isEditMode,
+  fillHeight = true,
 }: GridCanvasModuleProps) {
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm">
+    <div
+      className={`flex w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm ${
+        fillHeight ? 'h-full' : ''
+      }`}
+    >
       {/* 访客浏览模式下这条手柄条不再是拖拽入口（外层 GridLayout 也已经
           isDraggable={false}），去掉 ⠿ 图标和 cursor-move，避免视觉上暗示
           "这个能拖"这个实际不存在的能力 */}
@@ -51,7 +63,7 @@ export default function GridCanvasModule({
       >
         {isEditMode ? `⠿ ${label}` : label}
       </div>
-      <div className="min-h-0 min-w-0 flex-1">
+      <div className={`min-w-0 ${fillHeight ? 'min-h-0 flex-1' : ''}`}>
         <CanvasModule
           moduleId={moduleId}
           contentKind={contentKind}

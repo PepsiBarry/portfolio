@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
@@ -192,9 +192,23 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const canvasAreaRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
 
-  useEffect(() => {
+  /**
+   * 先同步量一次，再交给 ResizeObserver 跟踪后续变化。
+   *
+   * 为什么不只用 ResizeObserver（第六轮补的）：它的首帧回调是在一帧结束时
+   * 投递的，页面不在渲染状态时（标签页在后台、窗口被遮住）**可能一直不
+   * 投递**——实测在一个 `document.hidden === true` 的页面里，RO 的初始回调
+   * 30 秒都没来，scale 一直停在初始值 1，画布按 440px 渲染却只有 331px 的
+   * 位置，右边四分之一直接被裁掉。即使在正常前台页面，"首帧按 scale=1 画、
+   * 下一帧才缩回去"也会闪一下。
+   *
+   * useLayoutEffect + clientWidth 是同步的：布局一算完就拿到真实宽度，
+   * 浏览器还没绘制第一帧，不依赖任何异步投递。
+   */
+  useLayoutEffect(() => {
     const el = canvasAreaRef.current
     if (!el) return
+    setScale(computeScale(el.clientWidth))
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
@@ -614,7 +628,17 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         注释）。编辑覆盖层也放在这层里面，坐标系继续跟 Stage 内部坐标 1:1
         对齐，缩放会跟着父级一起生效，不需要额外换算。
       */}
-      <div ref={canvasAreaRef} className="relative w-full min-w-0" style={{ height: CANVAS_DESIGN_HEIGHT * scale }}>
+      <div
+        ref={canvasAreaRef}
+        className="relative w-full min-w-0"
+        style={{
+          height: CANVAS_DESIGN_HEIGHT * scale,
+          // 访客模式下画布纯展示。触屏上如果不显式放行纵向手势，手指落在
+          // 画布上往下滑会被 canvas 吃掉、页面滚不动——手机上每个模块都占
+          // 大半屏，等于整页几乎划不动（第六轮 6-4）
+          touchAction: isEditMode ? undefined : 'pan-y',
+        }}
+      >
         <div
           className="absolute left-0 top-0"
           style={{ width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT, transform: `scale(${scale})`, transformOrigin: 'top left' }}
@@ -624,11 +648,15 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             width={stageSize.width}
             height={stageSize.height}
             className="border border-dashed border-line-strong bg-surface"
-            onMouseDown={handleStageMouseDown}
-            onMouseMove={handleStageMouseMove}
-            onMouseUp={handleStageMouseUp}
+            // 访客模式整个 Stage 不参与命中测试：元素本来就不可拖拽/编辑，
+            // 关掉 listening 之后连事件监听都不挂，触屏上不可能误触发任何
+            // 交互，滚动/缩放手势也不会被 canvas 截走
+            listening={isEditMode}
+            onMouseDown={isEditMode ? handleStageMouseDown : undefined}
+            onMouseMove={isEditMode ? handleStageMouseMove : undefined}
+            onMouseUp={isEditMode ? handleStageMouseUp : undefined}
             // 鼠标拖到画布外面松开时也要结束框选，否则选框会一直挂在那里
-            onMouseLeave={handleStageMouseUp}
+            onMouseLeave={isEditMode ? handleStageMouseUp : undefined}
           >
             <Layer>
               {[...elements]

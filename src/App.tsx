@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Responsive, WidthProvider } from 'react-grid-layout'
 import type { Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
@@ -88,6 +88,48 @@ const GRID_MAX_WIDTH = 960
  * CLAUDE.md 描述的分界产生偏差。 */
 const GRID_BREAKPOINTS = { lg: 1024 - 32, md: 768 - 32, sm: 0 }
 const GRID_COLS = { lg: 12, md: 6, sm: 2 }
+
+/**
+ * 手机断点（<768px）不再走 react-grid-layout（第六轮）。
+ *
+ * 起因是在 375px 实测到的两个真问题：
+ *   1. **7 个模块全部重叠在同一个位置**（每个的包围盒都是 13,85 170x440）。
+ *      派生出来的堆叠布局没有被正确应用，而 `compactType={null}` +
+ *      `preventCollision` 意味着 RGL 不会自己把它们排开，于是叠成一摞。
+ *   2. **模块只有 170px 宽（两个一排），而画布仍然按 scale(1) 渲染 440px
+ *      的内容**，也就是说访客在手机上只能看到每个模块左边约三分之一，
+ *      右边直接被裁掉了。
+ *
+ * 与其继续在 RGL 的响应式机制里找为什么，不如把手机断点整个从它手里拿走：
+ * 窄屏本来就只需要"一列、按顺序、纵向排开"，这是一个 flex 列就能做到的事，
+ * 不需要一套二维网格算法。少一层抽象，也就少一整类"布局莫名其妙"的 bug。
+ *
+ * 桌面/平板仍然用 RGL（那里确实需要二维布局），所以下面 GRID_BREAKPOINTS
+ * 里的 sm 一档实际上不会再被用到，保留是为了 RGL 的类型要求。
+ */
+const NARROW_QUERY = '(max-width: 767px)'
+
+function useIsNarrow(): boolean {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(NARROW_QUERY).matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_QUERY)
+    // 同时听 MediaQueryList 的 change 和 window 的 resize：两者本来是等价的，
+    // 但只订阅其中一个的话，一旦那条通道因为任何原因没有投递事件，React 里
+    // 的 narrow 状态就会跟真实视口长期不一致（页面明明很宽却还在用窄屏
+    // 布局）。多订一个来源的成本是一个空转的回调，比状态卡死便宜得多。
+    const sync = () => setNarrow(mq.matches)
+    mq.addEventListener('change', sync)
+    window.addEventListener('resize', sync)
+    sync()
+    return () => {
+      mq.removeEventListener('change', sync)
+      window.removeEventListener('resize', sync)
+    }
+  }, [])
+  return narrow
+}
 
 const ResponsiveGridLayout = WidthProvider(Responsive)
 
@@ -282,6 +324,11 @@ function App() {
   // layoutModules（进而影响"导出配置"的结果）——原因见 buildStackedLayout
   // 上面的注释
   const [currentBreakpoint, setCurrentBreakpoint] = useState<'lg' | 'md' | 'sm'>('lg')
+  // 窄屏（<768px）走纯 flex 纵向堆叠，不进 react-grid-layout（第六轮）
+  const isNarrow = useIsNarrow()
+  /** 窄屏纵向堆叠的顺序：按桌面布局的 y 再按 x 排，大致还原视觉阅读顺序，
+   *  跟 buildStackedLayout 用的是同一个排序规则，两条路径的先后顺序一致 */
+  const stackedModules = [...layoutModules].sort((a, b) => a.y - b.y || a.x - b.x)
 
   /** 某个模块点击"保存"时调用：把它最新的 canvasElements 写回 profileData 或 contentData 对应条目 */
   const handleModuleSave = (mod: LayoutModuleConfig, elements: CanvasElement[]) => {
@@ -390,12 +437,43 @@ function App() {
           )}
         </div>
       </div>
+      {/* 编辑模式在窄屏上不做完整适配（第六轮 6-5）：能打开、不崩溃，但
+          拖拽网格、精细调整画布元素这些操作在手机上体验很差，明说一句比
+          让用户自己试出来强 */}
+      {isEditMode && isNarrow && (
+        <div className="w-full max-w-[960px] rounded border border-line bg-elevated px-3 py-2 text-xs text-ink-soft">
+          ⚠️ 编辑模式建议在桌面端使用：窄屏下模块改为纵向堆叠展示，不能拖拽调整网格位置。
+        </div>
+      )}
       {/* w-full 让这个容器跟随视口收缩；style max-width 封顶宽屏下的最大宽度。
           ResponsiveGridLayout（WidthProvider 包过的 Responsive）会量这个容器的
           真实宽度作为网格宽度，按 GRID_BREAKPOINTS 命中对应断点、切换 GRID_COLS
-          列数——窄屏下网格跟着变窄、列数变少，不会因为比视口还宽而出现横向
-          滚动条（UX_REVIEW.md F11），也不会在窄屏上维持桌面列数挤成一团。 */}
+          列数。
+
+          窄屏（<768px）不走这条路，改成下面那个纯 flex 纵向堆叠——原因见
+          useIsNarrow 上面的注释（实测 RGL 在 375px 下把 7 个模块叠在了同一个
+          位置，而且画布没有缩放、内容被裁掉三分之二）。 */}
       <div className="w-full" style={{ maxWidth: GRID_MAX_WIDTH }}>
+        {isNarrow ? (
+          <div className="flex w-full flex-col gap-3">
+            {stackedModules.map((mod) => {
+              const seed = resolveSeed(mod, profileData, contentData)
+              return (
+                <GridCanvasModule
+                  key={mod.moduleId}
+                  moduleId={mod.moduleId}
+                  contentKind={mod.contentKind}
+                  seed={seed}
+                  label={labelFor(mod, seed)}
+                  onSave={(elements) => handleModuleSave(mod, elements)}
+                  isEditMode={isEditMode}
+                  // 没有外部给定高度，模块按内容自然撑开
+                  fillHeight={false}
+                />
+              )
+            })}
+          </div>
+        ) : (
         <ResponsiveGridLayout
           className="border border-dashed border-line"
           layouts={{
@@ -435,6 +513,7 @@ function App() {
             )
           })}
         </ResponsiveGridLayout>
+        )}
       </div>
     </div>
   )
