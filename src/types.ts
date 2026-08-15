@@ -35,7 +35,8 @@ export const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
 
 /**
- * 网站背景：纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）四种。
+ * 网站背景：纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）/ Unsplash
+ * 在线图库五种。
  * - type "color"：value 是十六进制颜色值（比如 "#f5f5f5"）。
  * - type "image"：value 是图片的 base64 data URL（写入前已经过
  *   src/imageProcessing.ts 的大小校验 + 等比缩放，跟画布图片元素共用
@@ -46,10 +47,37 @@ export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
  * - type "video"：value 是用户上传的视频或 GIF 的 base64 data URL（写入前
  *   经过 src/backgroundMedia.ts 的大小校验，不做转码压缩——视频转码在
  *   纯前端场景下代价太高，只靠硬性大小上限控制体积，见该文件注释）。
+ * - type "unsplash"：从 Unsplash 在线图库选的图（第三轮）。value 是
+ *   `urls.regular` 的**远程 URL**，不是 base64——Unsplash 的使用条款要求
+ *   图片必须直接 hotlink 到它们的 URL，不允许下载转存，所以这一种背景
+ *   故意不走 imageProcessing.ts 那套压缩流程。署名所需的元数据放在
+ *   `unsplash` 字段里，访客模式加载时靠它渲染角落的署名（见
+ *   src/unsplash.ts 和 src/components/UnsplashAttribution.tsx）。
  */
 export interface ProfileBackground {
-  type: 'color' | 'image' | 'animated' | 'video'
+  type: 'color' | 'image' | 'animated' | 'video' | 'unsplash'
   value: string
+  /** 仅 type "unsplash" 使用：署名和还原所需的元数据。其它类型不写这个字段 */
+  unsplash?: UnsplashBackgroundMeta
+}
+
+/**
+ * Unsplash 背景的持久化元数据。存进 profile.json，"导出配置"时一起带出，
+ * 访客模式加载时用来还原背景 + 渲染署名。
+ *
+ * 存的全是 URL 和文本，没有图片数据——见上面 type "unsplash" 的说明。
+ */
+export interface UnsplashBackgroundMeta {
+  /** 图片 id */
+  id: string
+  /** urls.thumb，大图加载期间当模糊占位用 */
+  thumbUrl: string
+  /** 摄影师姓名（user.name，不是 username） */
+  photographerName: string
+  /** 摄影师主页（user.links.html，原始 URL，utm 参数渲染时再加） */
+  photographerUrl: string
+  /** 图片描述，用作背景的无障碍文本 */
+  alt?: string
 }
 
 /** profile.json 的种子数据结构 */

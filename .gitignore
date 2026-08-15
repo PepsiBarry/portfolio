@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# 本地环境变量（Unsplash Access Key 等）。上面的 *.local 其实已经覆盖了
+# .env.local，这里再显式写一遍是为了让"密钥不进仓库"这件事一眼可见，
+# 顺带覆盖 .env.development.local 之类的变体。模板见 .env.example。
+.env.local
+.env.*.local
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
