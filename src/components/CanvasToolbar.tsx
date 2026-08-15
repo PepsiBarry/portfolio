@@ -14,6 +14,10 @@ interface CanvasToolbarProps {
   onChangeLockAspectRatio: (locked: boolean) => void
   /** 修改选中图片的替代文本（第九轮 9-6） */
   onChangeAlt: (alt: string) => void
+  /** 修改选中文字的颜色。传 undefined = 删掉字段 = 回到'跟随主题' */
+  onChangeColor: (color: string | undefined) => void
+  /** 当前主题下的默认文字色，取色器在'未指定'状态时显示它作为起点 */
+  currentThemeTextColor: string
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
@@ -27,6 +31,8 @@ export default function CanvasToolbar({
   selectedElement,
   onChangeLockAspectRatio,
   onChangeAlt,
+  onChangeColor,
+  currentThemeTextColor,
   onUndo,
   onRedo,
   canUndo,
@@ -81,6 +87,45 @@ export default function CanvasToolbar({
           ↷ 重做
         </button>
       </div>
+      {/*
+        选中文字元素时的取色器。
+
+        这一格补的是第五轮留下的半截工程：那一轮定好了"`color` 字段存不存在
+        就是用户有没有显式指定过颜色"这条规则，也写好了渲染逻辑，但**没有
+        任何 UI 能设置它**——所以在此之前所有文字都只能走"跟随主题"分支，
+        那半套数据模型形同虚设。
+
+        "跟随主题"按钮做的是**删掉字段**（传 undefined），不是"设成某个
+        默认色"——只有删掉字段才能回到"未指定"状态，设成 #1f2937 会被当成
+        用户显式选了深灰，dark 模式下就永远是深灰了。这是那条规则最容易
+        用错的地方，所以按钮和 handler 都单独走一条路径。
+      */}
+      {selectedElement?.type === 'text' && (
+        <div className="flex min-h-[44px] flex-none flex-wrap items-center gap-2 text-xs text-ink-soft">
+          <label className="flex items-center gap-1.5">
+            <span>文字颜色</span>
+            <input
+              type="color"
+              value={selectedElement.color ?? currentThemeTextColor}
+              onChange={(e) => onChangeColor(e.target.value)}
+              className="h-8 w-10 cursor-pointer rounded border border-line bg-surface p-0.5"
+              title="选一个固定颜色。选了之后这段文字不再跟随深浅色主题"
+            />
+          </label>
+          {selectedElement.color ? (
+            <button
+              type="button"
+              onClick={() => onChangeColor(undefined)}
+              className="min-h-[44px] rounded border border-line-strong px-2 py-1 hover:bg-elevated"
+              title="回到跟随主题：浅色模式下是深色字，深色模式下是浅色字"
+            >
+              ↺ 跟随主题
+            </button>
+          ) : (
+            <span className="text-ink-muted">当前跟随主题</span>
+          )}
+        </div>
+      )}
       {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西。
           min-h-[44px] + 整个 label 可点击（不止原生 checkbox 那一小块）扩大触控区域 */}
       {selectedElement?.type === 'image' && (

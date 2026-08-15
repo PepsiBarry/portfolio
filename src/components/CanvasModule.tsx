@@ -771,6 +771,13 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           onAddText={handleAddText}
           onAddImage={handleAddImage}
           selectedElement={selectedElement}
+          currentThemeTextColor={colors.textDefault}
+          onChangeColor={(color) =>
+            // 传 undefined 会把 color 设成 undefined，也就是回到"未指定"——
+            // 导出时 JSON.stringify 会直接丢掉值为 undefined 的键，存量文件
+            // 里不会留下一个空的 color 字段（见 canvasTheme.ts 的 resolveTextFill）
+            selectedElement && handleChange(selectedElement.id, { color })
+          }
           onChangeAlt={(alt) =>
             // 逐字符输入合并成一条历史，跟改文字内容是同一个处理方式
             selectedElement && handleChange(selectedElement.id, { alt }, `edit-alt:${selectedElement.id}`)
