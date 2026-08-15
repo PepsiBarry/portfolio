@@ -1,4 +1,5 @@
 import type { CanvasElement } from '../types'
+import { resolveTextFill, useCanvasColors } from '../canvasTheme'
 
 /**
  * 双击文字元素进入编辑时，用这个 HTML 覆盖层接管显示与交互（字号输入框 +
@@ -18,6 +19,7 @@ interface TextEditOverlayProps {
 }
 
 export default function TextEditOverlay({ editingElement, overlayRef, onChange }: TextEditOverlayProps) {
+  const colors = useCanvasColors()
   return (
     <div
       ref={overlayRef}
@@ -38,7 +40,7 @@ export default function TextEditOverlay({ editingElement, overlayRef, onChange }
             fontSize: Number(e.target.value) || 1,
           })
         }
-        className="w-16 rounded border border-accent px-1 text-xs"
+        className="w-16 rounded border border-accent bg-surface px-1 text-xs text-ink"
         title="字号"
       />
       <textarea
@@ -49,6 +51,9 @@ export default function TextEditOverlay({ editingElement, overlayRef, onChange }
           width: Math.max(editingElement.width, 120),
           height: Math.max(editingElement.height, 40),
           fontSize: editingElement.fontSize ?? 20,
+          // 文字色跟 Konva 节点上画的保持一致，双击进/退出编辑时颜色不会跳变。
+          // 跟画布同一套规则：没指定过就跟随主题，指定过就用用户选的
+          color: resolveTextFill(editingElement.color, colors),
         }}
         className="resize-none rounded border border-accent bg-surface p-1 leading-tight outline-none"
       />

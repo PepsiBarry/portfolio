@@ -24,6 +24,21 @@ export interface CanvasElement {
   zIndex: number
   /** 仅 text 类型使用 */
   fontSize?: number
+  /**
+   * 仅 text 类型使用，文字颜色（第五轮新增）。
+   *
+   * **可选是有意的，不是偷懒**：这个字段"存不存在"本身就是"用户有没有
+   * 显式指定过颜色"的标记。
+   * - 不存在（`undefined`）→ 视为未指定，画布渲染时跟随主题的
+   *   `--text-primary`，深浅色切换时自动反转，永远不会出现"文字和背景
+   *   同色看不见"。
+   * - 有值 → 用户显式选过，原样使用，**不做任何主题处理**，这是创作意图。
+   *
+   * 向后兼容不需要额外的迁移代码：所有历史 layout.json / content.json 里
+   * 都没有这个字段，读进来就是 undefined，自然落到"跟随主题"那条分支。
+   * 判定逻辑在 src/canvasTheme.ts 的 resolveTextFill()。
+   */
+  color?: string
   /** 仅 image 类型使用，缩放时是否强制保持宽高比 */
   lockAspectRatio?: boolean
 }
@@ -83,7 +98,16 @@ export interface UnsplashBackgroundMeta {
   photographerUrl: string
   /** 图片描述，用作背景的无障碍文本 */
   alt?: string
+  /**
+   * 遮罩层不透明度（0~0.8），第五轮新增。用户可能选到一张很亮或很暗的照片，
+   * 这层遮罩保证前景内容始终清晰可读——light 模式压白纱、dark 模式压黑纱
+   * （见 index.css 的 .photo-scrim）。缺省时用 DEFAULT_PHOTO_DIM。
+   */
+  dim?: number
 }
+
+/** 照片背景遮罩的默认不透明度。偏保守：宁可照片淡一点，也不要文字看不清 */
+export const DEFAULT_PHOTO_DIM = 0.35
 
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {

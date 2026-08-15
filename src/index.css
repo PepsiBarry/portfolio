@@ -39,7 +39,10 @@
   --text-disabled: #9ca3af;
 
   --border: #d5d8dd;
-  --border-strong: #9aa1ab;
+  /* 3.39:1（实测）。--border-strong 用在按钮和输入框的外框上，属于 WCAG
+     1.4.11 说的"识别控件边界所必需"的非文本内容，门槛是 3:1，原来的
+     #9aa1ab 只有 2.61:1 不达标，调深到这个值 */
+  --border-strong: #858c96;
 
   --accent: #1d4ed8;
   --accent-text: #ffffff;
@@ -57,9 +60,19 @@
   --success-bg: #ecfdf5;
   --success-solid: #047857;
   --warning: #c2410c;
-  --warning-solid: #ea580c;
+  /* 白字压在上面要 4.5:1。原来的 #ea580c 只有 3.56:1 不达标，调深到这个值
+     （实测 5.21:1）——"保存（有未保存的改动）"那个橙色按钮用的就是它 */
+  --warning-solid: #c2410c;
   --accent-soft-bg: #eff6ff;
   --on-solid: #ffffff;
+
+  /* 画布（Konva）工具层专用色。Konva 不认 var()，这几个由 src/canvasTheme.ts
+     读出来再传给图形节点——放在这里而不是散落在组件里，是为了让"改颜色只改
+     一个地方"这条规则对画布内部同样成立 */
+  --canvas-marquee-fill: rgba(29, 78, 216, 0.12);
+  --canvas-placeholder-fill: #bfdbfe;
+  --canvas-spacing-guide: #ea580c;
+  --canvas-snap-guide: #dc2626;
 }
 
 :root[data-theme='dark'] {
@@ -74,7 +87,8 @@
   --text-disabled: #6b7280;
 
   --border: #333a45;
-  --border-strong: #55606f;
+  /* 同 light：控件边框要 3:1。原来的 #55606f 只有 2.70:1，提亮到这个值 */
+  --border-strong: #6b7787;
 
   --accent: #60a5fa;
   --accent-text: #0b1220;
@@ -93,6 +107,12 @@
   --accent-soft-bg: #1c2b45;
   /* dark 模式下实心状态按钮的底色是亮色，文字必须反过来用深色才看得清 */
   --on-solid: #0b1220;
+
+  /* 画布工具层：深底上要更亮才看得清，橙/红两条辅助线也提亮一档 */
+  --canvas-marquee-fill: rgba(96, 165, 250, 0.18);
+  --canvas-placeholder-fill: #29415f;
+  --canvas-spacing-guide: #fb923c;
+  --canvas-snap-guide: #f87171;
 }
 
 @theme inline {
@@ -169,6 +189,42 @@
 body {
   background-color: var(--bg-page);
   color: var(--text-primary);
+}
+
+/*
+ * ===== 自定义背景之上的可读性保护（第五轮）=====
+ *
+ * 页面标题这类直接压在"页面背景"上的文字有个绕不开的问题：背景可能是
+ * 星空（很暗）、可能是波浪（很亮）、也可能是用户从 Unsplash 挑的任意
+ * 一张照片，跟当前是 light 还是 dark 模式完全无关。light 模式 + 星空背景
+ * ＝ 深色文字压在深蓝底上，直接看不见。
+ *
+ * 解决办法不是去猜背景亮度（背景还会动，猜不准），而是给这类文字一个
+ * 自带的半透明底衬：文字永远站在 --bg-surface 上，对比度就永远是那个
+ * 已经实测过的 14.68:1 / 14.31:1，跟背景是什么毫无关系。
+ *
+ * 只在"背景不是跟随主题"时才加这层底衬——跟随主题时页面底色本来就是
+ * --bg-page，文字直接压上去是安全的，再套一层反而多余。
+ */
+.on-custom-background {
+  background-color: color-mix(in srgb, var(--bg-surface) 86%, transparent);
+  backdrop-filter: blur(6px);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+/* 照片类背景（Unsplash / 上传图片）之上的可调节遮罩层。light 下压一层白纱、
+   dark 下压一层黑纱——方向必须跟主题一致：light 模式的前景是深色文字，
+   把照片提亮才有用；dark 模式反过来。不透明度由用户在面板里调，默认值
+   见 src/types.ts 的 DEFAULT_PHOTO_DIM。 */
+.photo-scrim {
+  background-color: var(--photo-scrim);
+}
+:root {
+  --photo-scrim: #ffffff;
+}
+:root[data-theme='dark'] {
+  --photo-scrim: #000000;
 }
 
 /*

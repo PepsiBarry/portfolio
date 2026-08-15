@@ -344,7 +344,18 @@ function App() {
         <UnsplashAttribution meta={profileData.background.unsplash} />
       )}
       <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-ink sm:text-2xl">{profileData.name} 的作品集</h1>
+        {/* 标题直接压在"页面背景"上，而背景可能是星空（很暗）、波浪（很亮）、
+            或者用户挑的任意一张照片——跟当前是 light 还是 dark 完全无关。
+            背景不是"跟随主题"时给标题加一层半透明底衬，让它永远站在
+            --bg-surface 上，对比度就永远是实测过的那个值（第五轮，
+            见 index.css 的 .on-custom-background） */}
+        <h1
+          className={`text-xl font-bold text-ink sm:text-2xl ${
+            profileData.background.type === 'theme' ? '' : 'on-custom-background'
+          }`}
+        >
+          {profileData.name} 的作品集
+        </h1>
         {/* 主题切换：编辑模式和访客模式都有（第四轮）。访客也应该能按自己的
             习惯看这个站，深浅色不是编辑功能。访客模式下这里就只有这一个按钮 */}
         <div className="flex flex-none flex-wrap items-center gap-2">

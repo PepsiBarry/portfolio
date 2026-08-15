@@ -5,6 +5,7 @@ import { PLACEHOLDER_IMAGE_CONTENT } from '../types'
 import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
 import { decodeGifFrames, releaseGifFrames, playGifFrames, type GifFrame } from '../gifPlayback'
 import type { EditableElementProps } from './EditableText'
+import { useCanvasColors } from '../canvasTheme'
 
 /**
  * 画布里的图片元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
@@ -29,6 +30,7 @@ export default function EditableImage({
   isMultiSelected,
   onGroupDragEnd,
 }: EditableImageProps) {
+  const colors = useCanvasColors()
   const shapeRef = useRef<Konva.Rect | Konva.Image>(null)
   // 画到 Konva Image 节点上的图源：静态图是 HTMLImageElement，动图是当前帧的
   // ImageBitmap（两者都属于 CanvasImageSource，Konva 都能直接画）
@@ -181,8 +183,8 @@ export default function EditableImage({
       ) : (
         <Rect
           ref={shapeRef as React.RefObject<Konva.Rect>}
-          fill="#93c5fd"
-          stroke="#3b82f6"
+          fill={colors.placeholderFill}
+          stroke={colors.placeholderStroke}
           strokeWidth={1}
           {...commonProps}
         />

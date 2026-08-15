@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { UnsplashBackgroundMeta } from '../types'
+import { DEFAULT_PHOTO_DIM, type UnsplashBackgroundMeta } from '../types'
 
 /**
  * Unsplash 背景的渲染层（第三轮）。
@@ -59,6 +59,14 @@ export default function UnsplashBackground({ url, meta }: { url: string; meta?: 
         role={meta?.alt ? 'img' : undefined}
         aria-label={meta?.alt || undefined}
         aria-hidden={meta?.alt ? undefined : 'true'}
+      />
+      {/* 可调节遮罩（第五轮）：用户可能选到一张很亮或很暗的照片，这层保证
+          前景内容始终清晰可读。light 模式压白纱、dark 模式压黑纱——方向
+          必须跟主题一致才有意义（见 index.css 的 .photo-scrim） */}
+      <div
+        className="photo-scrim pointer-events-none fixed inset-0 -z-10"
+        style={{ opacity: meta?.dim ?? DEFAULT_PHOTO_DIM }}
+        aria-hidden="true"
       />
     </>
   )

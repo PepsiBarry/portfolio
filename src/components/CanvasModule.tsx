@@ -15,6 +15,7 @@ import {
   normalizeMarquee,
 } from '../canvasModuleUtils'
 import { snapTransformBox } from './canvasElementHooks'
+import { useCanvasColors } from '../canvasTheme'
 import { elementsReducer, createElementsState, canUndo, canRedo } from '../elementsHistory'
 import EditableText from './EditableText'
 import EditableImage from './EditableImage'
@@ -82,6 +83,32 @@ interface CanvasModuleProps {
 }
 
 export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode }: CanvasModuleProps) {
+  // 画布工具层的颜色（选中框/控制柄/框选矩形）。Konva 画在 canvas 上，
+  // 不认 CSS 变量，得先解析成具体值——见 src/canvasTheme.ts
+  const colors = useCanvasColors()
+  const stageRef = useRef<Konva.Stage>(null)
+
+  /**
+   * 切换主题之后强制重绘一次画布。
+   *
+   * **这一步不是保险，是必需的**，实测踩到的坑：react-konva 确实会把新的
+   * 颜色写到 Konva 节点属性上（读 `node.fill()` 拿到的已经是新值），但在
+   * 当前的 react-konva 18.2.16 + konva 10.3.0 组合下，**这种"纯属性变化"
+   * 不会触发画面重绘**——切到浅色主题后，节点属性全是浅色值，画布上像素
+   * 却还是深色的那一套，手动 draw() 一次才更新。
+   *
+   * 平时感觉不到这个问题，是因为拖拽/缩放/编辑文字都会经过 Konva 自己的
+   * 事件流程，那些路径里本来就有重绘；只有"外部状态变了、但用户没碰画布"
+   * 这一类更新会露出来，主题切换正好是第一个这样的场景。
+   *
+   * ⚠️ 必须用 `draw()` 而**不是** `batchDraw()`：实测 konva 10.3.0 上
+   * `batchDraw()` 在这个场景下不重绘（像素纹丝不动），`draw()` 才行——
+   * batchDraw 只会重画被标记为脏的图层，而 react-konva 直接写属性的这条
+   * 路径没有把图层标脏。主题切换是低频操作，全量重绘的开销无所谓。
+   */
+  useEffect(() => {
+    stageRef.current?.draw()
+  }, [colors])
   // 画布内容走带历史栈的 reducer（见 src/elementsHistory.ts），支持撤销/重做。
   // 对组件其余部分来说，`elements` 和下面这个 setElements 的用法跟原来的
   // useState 完全一样，只是多了一个可选的 coalesceKey 参数用来控制"连续的
@@ -593,6 +620,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           style={{ width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT, transform: `scale(${scale})`, transformOrigin: 'top left' }}
         >
           <Stage
+            ref={stageRef}
             width={stageSize.width}
             height={stageSize.height}
             className="border border-dashed border-line-strong bg-surface"
@@ -670,6 +698,11 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                       handleInteractionUpdate,
                     )
                   }}
+                  // 选中框和缩放控制柄属于工具层，跟着主题走没有争议（第五轮）。
+                  // Konva 不认 var()，颜色由 useCanvasColors 解析后传进来
+                  borderStroke={colors.toolAccent}
+                  anchorStroke={colors.toolAccent}
+                  anchorFill={colors.handleFill}
                 />
               )}
             </Layer>
@@ -683,8 +716,8 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                   y={marqueeRect.y}
                   width={marqueeRect.width}
                   height={marqueeRect.height}
-                  fill="rgba(59,130,246,0.12)"
-                  stroke="#3b82f6"
+                  fill={colors.marqueeFill}
+                  stroke={colors.toolAccent}
                   strokeWidth={1}
                   dash={[4, 4]}
                 />

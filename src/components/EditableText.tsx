@@ -4,6 +4,7 @@ import type Konva from 'konva'
 import type { Box } from '../alignmentGuides'
 import type { CanvasElement } from '../types'
 import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
+import { resolveTextFill, useCanvasColors } from '../canvasTheme'
 
 /**
  * 画布里的文字元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
@@ -57,6 +58,7 @@ export default function EditableText({
   isMultiSelected,
   onGroupDragEnd,
 }: EditableTextProps) {
+  const colors = useCanvasColors()
   const shapeRef = useRef<Konva.Text>(null)
   // 编辑中该元素的 Konva 节点整个不渲染，注册表里也要同步清掉（用 isEditing
   // 作为额外依赖），否则共用的 Transformer 会绑到一个已经卸载的节点上
@@ -88,7 +90,7 @@ export default function EditableText({
           width={element.width}
           height={element.height}
           rotation={element.rotation}
-          stroke="#e5e7eb"
+          stroke={colors.textHintStroke}
           strokeWidth={1}
           dash={[3, 3]}
           listening={false}
@@ -103,7 +105,9 @@ export default function EditableText({
         height={element.height}
         rotation={element.rotation}
         fontSize={element.fontSize ?? 20}
-        fill="#1f2937"
+        // 没写过 color 字段 = 未指定 = 跟随主题；写过就原样用（用户创作意图）。
+        // 规则和向后兼容说明见 src/canvasTheme.ts 的 resolveTextFill()
+        fill={resolveTextFill(element.color, colors)}
         // 访客浏览模式（isEditMode=false）下不可拖拽，也不响应点击/双击——
         // 只展示内容本身，见 UX_REVIEW.md 之后新增的"站主编辑/访客浏览"分离需求
         draggable={isEditMode}

@@ -5,7 +5,7 @@ import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import ImageCropModal from './ImageCropModal'
 import { PopoverShell } from './ModalShell'
 import UnsplashPanel from './UnsplashPanel'
-import type { ProfileBackground } from '../types'
+import { DEFAULT_PHOTO_DIM, type ProfileBackground } from '../types'
 
 /**
  * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。五种背景类型
@@ -231,24 +231,53 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
       )}
 
       {tab === 'unsplash' && (
-        <UnsplashPanel
-          selectedPhotoId={background.type === 'unsplash' ? background.unsplash?.id : undefined}
-          onSelect={(photo) =>
-            // 存的是远程 URL 而不是 base64——Unsplash 要求直接 hotlink，
-            // 不允许下载转存（见 src/unsplash.ts 顶部注释）
-            onChange({
-              type: 'unsplash',
-              value: photo.regularUrl,
-              unsplash: {
-                id: photo.id,
-                thumbUrl: photo.thumbUrl,
-                photographerName: photo.photographerName,
-                photographerUrl: photo.photographerUrl,
-                alt: photo.alt,
-              },
-            })
-          }
-        />
+        <>
+          {/* 遮罩浓度滑块（第五轮）：选到很亮或很暗的照片时用它保证前景可读。
+              只在已经选了 Unsplash 背景时才显示——没选之前调它没有任何反馈 */}
+          {background.type === 'unsplash' && background.unsplash && (
+            <label className="mb-2 flex items-center gap-2 text-xs text-ink-soft">
+              <span className="flex-none">遮罩浓度</span>
+              <input
+                type="range"
+                min={0}
+                max={0.8}
+                step={0.05}
+                value={background.unsplash.dim ?? DEFAULT_PHOTO_DIM}
+                onChange={(e) =>
+                  onChange({
+                    ...background,
+                    unsplash: { ...background.unsplash!, dim: Number(e.target.value) },
+                  })
+                }
+                className="min-w-0 flex-1 accent-[var(--accent)]"
+                title="照片太亮或太暗导致文字不好读时，调大这个值"
+              />
+              <span className="w-8 flex-none text-right tabular-nums">
+                {Math.round((background.unsplash.dim ?? DEFAULT_PHOTO_DIM) * 100)}%
+              </span>
+            </label>
+          )}
+          <UnsplashPanel
+            selectedPhotoId={background.type === 'unsplash' ? background.unsplash?.id : undefined}
+            onSelect={(photo) =>
+              // 存的是远程 URL 而不是 base64——Unsplash 要求直接 hotlink，
+              // 不允许下载转存（见 src/unsplash.ts 顶部注释）
+              onChange({
+                type: 'unsplash',
+                value: photo.regularUrl,
+                unsplash: {
+                  id: photo.id,
+                  thumbUrl: photo.thumbUrl,
+                  photographerName: photo.photographerName,
+                  photographerUrl: photo.photographerUrl,
+                  alt: photo.alt,
+                  // 换图时保留用户已经调好的遮罩浓度，没调过就用默认值
+                  dim: background.type === 'unsplash' ? background.unsplash?.dim : undefined,
+                },
+              })
+            }
+          />
+        </>
       )}
 
       {cropFile && (

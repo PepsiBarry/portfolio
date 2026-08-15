@@ -439,6 +439,8 @@ function PolygonOverlay({
   return (
     <>
       <svg className="pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible">
+        {/* 跟顶点圆点的 border-white 同理（第四轮注释）：这层压在用户任选的
+            照片上，取一个在明暗底图上都看得见的固定蓝，不跟随主题 */}
         <polygon points={points} fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth={2} />
       </svg>
       {polygon.map((p, i) => (
