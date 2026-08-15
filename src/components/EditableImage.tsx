@@ -3,6 +3,7 @@ import { Rect, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { PLACEHOLDER_IMAGE_CONTENT } from '../types'
 import { useTransformable, setStageCursor, useDragTransformHandlers, reportTransformGuides } from './canvasElementHooks'
+import { decodeGifFrames, releaseGifFrames, playGifFrames, type GifFrame } from '../gifPlayback'
 import type { EditableElementProps } from './EditableText'
 
 /**
@@ -26,21 +27,23 @@ export default function EditableImage({
 }: EditableImageProps) {
   const shapeRef = useRef<Konva.Rect | Konva.Image>(null)
   const trRef = useRef<Konva.Transformer>(null)
-  const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null)
+  // 画到 Konva Image 节点上的图源：静态图是 HTMLImageElement，动图是当前帧的
+  // ImageBitmap（两者都属于 CanvasImageSource，Konva 都能直接画）
+  const [displayImage, setDisplayImage] = useState<CanvasImageSource | null>(null)
   const hasRealImage = element.content !== PLACEHOLDER_IMAGE_CONTENT
   // GIF 走原样读取（不经 canvas 重编码，见 imageProcessing.ts），data URL 前缀
-  // 能可靠反映这一点。用来判断要不要开下面的持续重绘循环。
-  const isAnimatedGif = hasRealImage && element.content.startsWith('data:image/gif')
+  // 能可靠反映这一点。用来决定要不要尝试逐帧解码播放。
+  const isGif = hasRealImage && element.content.startsWith('data:image/gif')
 
-  // extraDeps 必须跟着 loadedImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
+  // extraDeps 必须跟着 displayImage（是否有真的 <Image> 在渲染），不能用 hasRealImage：
   // hasRealImage 在 element.content 一变成真实图片时就同步变 true，但那一刻
-  // <Rect> -> <Image> 的节点类型切换还没发生——切换要等 img.onload 异步完成、
-  // loadedImage 变成非 null 才真正触发。如果这里跟着 hasRealImage，等真正切换
+  // <Rect> -> <Image> 的节点类型切换还没发生——切换要等图片异步加载完、
+  // displayImage 变成非 null 才真正触发。如果这里跟着 hasRealImage，等真正切换
   // 节点类型那一次渲染，hasRealImage 早已经是 true、值没有变化，effect 依赖
   // 数组不变，React 就不会重新执行，Transformer 会一直绑定在已经被卸载/销毁的
   // 旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另一层"这个 bug
-  // 的根因。loadedImage !== null 才是跟 Rect/Image 切换时机严格同步的信号。
-  useTransformable(isEditMode && isSelected, shapeRef, trRef, [loadedImage !== null])
+  // 的根因。displayImage !== null 才是跟 Rect/Image 切换时机严格同步的信号。
+  useTransformable(isEditMode && isSelected, shapeRef, trRef, [displayImage !== null])
   const { handleDragMove, handleDragEnd, handleTransformEnd } = useDragTransformHandlers(
     element,
     elements,
@@ -50,67 +53,79 @@ export default function EditableImage({
     onInteractionUpdate,
   )
 
+  /**
+   * 加载要显示的图片。两条路径：
+   *   - GIF：先尝试用 WebCodecs 的 ImageDecoder 把每一帧解出来，自己按帧时长
+   *     驱动播放（见 src/gifPlayback.ts）。这里**不能**用"隐藏挂一个 <img>
+   *     让浏览器自己播 + 不断 drawImage 到画布"那套老办法：实测确认过
+   *     `ctx.drawImage(img)` 拿到的永远是第一帧，哪怕那个 <img> 正在屏幕上
+   *     正常播放动画，所以老办法的重绘循环只是在把同一帧反复画一遍，画布上
+   *     看到的必然是静止画面（这正是这一轮修的 bug，详细实测记录见
+   *     gifPlayback.ts 顶部注释）。
+   *   - 静态图，以及 GIF 解码不可用/失败时的兜底：老老实实 new Image()，
+   *     显示单帧。ImageDecoder 目前只有 Chromium 系支持，其它浏览器会走到
+   *     这条兜底路径，表现跟修复前一致（首帧静止），不会更糟。
+   */
   useEffect(() => {
     if (!hasRealImage) {
-      setLoadedImage(null)
+      setDisplayImage(null)
       return
     }
-    const img = new window.Image()
-    img.onload = () => setLoadedImage(img)
-    // GIF 动画能否继续播放，跟这个 <img> 有没有真的挂在文档里持续渲染有关——
-    // 保守起见，这里让它挂进 DOM（用 opacity:0 + fixed 定位藏起来，不占布局、
-    // 不可见，但仍然算"在正常渲染"，不是 display:none/尺寸退化到 0 那种会被
-    // 浏览器判定为"不需要继续播放"而暂停解码的离屏状态），再配合下面的动画
-    // 循环 effect 不断把它重新画到 Konva 画布上，两者配合让画布里的 GIF
-    // 跟着一起动。非 GIF 的普通图片不需要挂载，一直用脱离文档的 Image 对象
-    // 即可，避免无意义地占用 DOM 节点。
-    //
-    // 验证说明：已经确认过整条链路里"GIF 文件本身没有被压缩流程拍扁、
-    // 解码出来的第一帧色值完全正确"（见 imageProcessing.ts 顶部注释）；
-    // 完整的"画布上肉眼可见地循环播放后续帧"这一步，在当前开发用的自动化
-    // 预览环境里没能拿到确定性的验证结果（这个环境对程序动态插入的 <img>
-    // 似乎不会推进动画帧，即便是完全可见、不做任何隐藏处理的最简单 <img>
-    // 标签也是一样，但直接整页跳转到同一个 GIF 文件时动画是正常的——这更
-    // 像是预览环境本身对嵌入型动图的限制，不是这里的实现有问题）。这里采用
-    // 的"挂载 DOM + 持续重绘"是 canvas 播放 GIF 的标准通用做法，建议下载
-    // 到真实浏览器里用一张动图再肉眼确认一遍。
-    const isGif = element.content.startsWith('data:image/gif')
-    if (isGif) {
-      img.style.position = 'fixed'
-      img.style.left = '0'
-      img.style.top = '0'
-      img.style.opacity = '0'
-      img.style.pointerEvents = 'none'
-      img.style.zIndex = '-1'
-      document.body.appendChild(img)
-    }
-    img.src = element.content
-    return () => {
-      img.onload = null
-      if (isGif && img.parentNode === document.body) document.body.removeChild(img)
-    }
-  }, [hasRealImage, element.content])
 
-  // Konva 把图片画到 <canvas> 上时只是把当时那一帧 blit 上去，不会像
-  // <img>/CSS 背景那样自己动——即便上面那个挂在 DOM 里的 <img> 本身仍在
-  // 按 GIF 自带的帧间隔持续解码播放，画布上也只会停在第一次绘制的那一帧，
-  // 除非有人不断重新 drawImage。这里用 requestAnimationFrame 循环反复触发
-  // 所在 Layer 的 batchDraw，让画布跟着已经在播放的 <img> 一起动起来；
-  // 只在真的是动图时才开这个循环，避免给普通静态图片、静态背景元素这类
-  // 完全不需要持续重绘的场景平白增加渲染开销。切到别的标签页时
-  // document.hidden 为 true，跳过重绘节省性能，标签页切回来自动恢复。
-  useEffect(() => {
-    if (!isAnimatedGif || !loadedImage) return
-    const layer = shapeRef.current?.getLayer()
-    if (!layer) return
-    let rafId: number
-    const tick = () => {
-      if (!document.hidden) layer.batchDraw()
-      rafId = requestAnimationFrame(tick)
+    // 这一轮 effect 是否已经作废（内容切换/组件卸载）。异步流程每一步之后都要
+    // 检查，避免上一张图片的解码结果覆盖掉新图片
+    let cancelled = false
+    let stopPlayback: (() => void) | null = null
+    let frames: GifFrame[] | null = null
+
+    const loadStatic = () => {
+      const img = new window.Image()
+      img.onload = () => {
+        if (!cancelled) setDisplayImage(img)
+      }
+      img.src = element.content
     }
-    rafId = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(rafId)
-  }, [isAnimatedGif, loadedImage])
+
+    if (isGif) {
+      decodeGifFrames(element.content).then((decoded) => {
+        if (cancelled) {
+          releaseGifFrames(decoded)
+          return
+        }
+        if (!decoded) {
+          // 浏览器不支持逐帧解码、或者这张 GIF 其实只有一帧：退回静态显示
+          loadStatic()
+          return
+        }
+        frames = decoded
+        // 第一帧通过 React state 渲染出来（这一步才会把 <Rect> 占位切换成
+        // <Image> 节点）；后续换帧直接改 Konva 节点属性 + batchDraw，不走
+        // React 重渲染——帧率高的 GIF 每秒可能要换几十帧，走 React 会让整个
+        // 组件树跟着重渲染，没必要，画布层面直接更新就够了
+        stopPlayback = playGifFrames(decoded, (frame) => {
+          const node = shapeRef.current
+          if (!node || !('image' in node)) {
+            setDisplayImage(frame.bitmap)
+            return
+          }
+          ;(node as Konva.Image).image(frame.bitmap)
+          node.getLayer()?.batchDraw()
+        })
+      })
+    } else {
+      loadStatic()
+    }
+
+    return () => {
+      cancelled = true
+      stopPlayback?.()
+      // 延后一拍再释放位图：Konva 节点此刻可能还指着最后一帧，立即 close 掉
+      // 会让紧接着的那次重绘拿到一个已经失效的 ImageBitmap。等 React 完成
+      // 卸载/重渲染（把 image 换成新图或移除节点）之后再释放最稳妥
+      const toRelease = frames
+      if (toRelease) setTimeout(() => releaseGifFrames(toRelease), 0)
+    }
+  }, [hasRealImage, isGif, element.content])
 
   const handleClick = () => {
     // 访客浏览模式下点击图片不做任何事——不选中、更不弹文件选择框
@@ -151,8 +166,8 @@ export default function EditableImage({
 
   return (
     <>
-      {loadedImage ? (
-        <KonvaImage ref={shapeRef as React.RefObject<Konva.Image>} image={loadedImage} {...commonProps} />
+      {displayImage ? (
+        <KonvaImage ref={shapeRef as React.RefObject<Konva.Image>} image={displayImage} {...commonProps} />
       ) : (
         <Rect
           ref={shapeRef as React.RefObject<Konva.Rect>}
