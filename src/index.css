@@ -142,11 +142,94 @@
   }
 }
 
+/* 星空宇宙：深蓝->深紫渐变底 + 缓慢闪烁的星点 + 几个非常慢速漂移的星球。
+   星点的位置/大小/闪烁节奏由组件用固定种子的伪随机数生成（见
+   AnimatedBackground.tsx），写在内联样式里——纯 CSS 没法做"几十个各自
+   错开时间的随机星点"，但动画本身仍然是纯 CSS animation，不需要 JS
+   逐帧驱动，性能开销跟其它 CSS 预设一个量级。 */
+.bg-anim-starry {
+  background: linear-gradient(160deg, #0b1026 0%, #1e1b4b 55%, #312e81 100%);
+}
+.bg-anim-starry .star {
+  position: absolute;
+  border-radius: 9999px;
+  background: #e0e7ff;
+  animation: bg-star-twinkle 4s ease-in-out infinite;
+}
+@keyframes bg-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* 星球：径向渐变模拟受光面（亮的一侧偏左上，暗面自然过渡到接近背景色），
+   非常缓慢地水平漂移；克制起见不做自转/光晕这类更花哨的效果 */
+.bg-anim-starry .planet {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(0.5px);
+}
+.bg-anim-starry .planet-1 {
+  width: 150px;
+  height: 150px;
+  top: 14%;
+  left: 12%;
+  background: radial-gradient(circle at 32% 28%, #a5b4fc 0%, #6366f1 45%, #1e1b4b 100%);
+  opacity: 0.75;
+  animation: bg-planet-drift-a 90s ease-in-out infinite;
+}
+.bg-anim-starry .planet-2 {
+  width: 90px;
+  height: 90px;
+  top: 62%;
+  left: 72%;
+  background: radial-gradient(circle at 35% 30%, #f0abfc 0%, #a855f7 48%, #2e1065 100%);
+  opacity: 0.65;
+  animation: bg-planet-drift-b 120s ease-in-out infinite;
+}
+.bg-anim-starry .planet-3 {
+  width: 56px;
+  height: 56px;
+  top: 30%;
+  left: 78%;
+  background: radial-gradient(circle at 34% 30%, #99f6e4 0%, #14b8a6 50%, #134e4a 100%);
+  opacity: 0.5;
+  animation: bg-planet-drift-a 150s ease-in-out infinite reverse;
+}
+@keyframes bg-planet-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(60px, -18px);
+  }
+}
+@keyframes bg-planet-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-70px, 14px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bg-anim-gradient-flow,
   .bg-anim-shapes .shape,
   .bg-anim-aurora .layer,
-  .bg-anim-waves .wave {
+  .bg-anim-waves .wave,
+  .bg-anim-starry .star,
+  .bg-anim-starry .planet {
     animation: none !important;
+  }
+  /* 星点靠 animation 的中间态才有"亮"的样子，关掉动画后统一给一个固定
+     不透明度，否则会停在 keyframe 之外的初始值上显得灰扑扑的 */
+  .bg-anim-starry .star {
+    opacity: 0.75;
   }
 }

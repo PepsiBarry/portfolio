@@ -103,7 +103,7 @@ commit，具体提交记录见 `git log`。
 `profile.json` 的 `background` 字段支持四种类型：
 - `color`：十六进制颜色值
 - `image`：图片/GIF 的 base64（`cover` 铺满居中）
-- `animated`：预设动画背景 id（渐变流动/几何漂浮/极光/波浪 纯 CSS
+- `animated`：预设动画背景 id（渐变流动/几何漂浮/极光/波浪/星空宇宙 纯 CSS
   实现，粒子飘浮用 canvas + `requestAnimationFrame`）。遵循
   `prefers-reduced-motion`（开启时降级成静止画面），标签页切到后台时
   暂停动画

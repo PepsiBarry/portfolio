@@ -59,7 +59,7 @@
 
 - `type: "color"` 时 `value` 是十六进制颜色值（比如 `"#f5f5f5"`），直接设成页面背景色。
 - `type: "image"` 时 `value` 是图片（含 GIF）的 base64 data URL，以 `cover` 方式铺满页面、居中显示、不重复平铺。
-- `type: "animated"` 时 `value` 是预设动画背景的 id（渐变流动/几何漂浮/极光/波浪/粒子飘浮，见 `src/backgroundPresets.ts` 和 `src/components/AnimatedBackground.tsx`），纯代码生成，不存储媒体数据。自动遵循系统 `prefers-reduced-motion`（开启时降级成静止画面）；标签页切到后台时暂停动画，不空耗性能。
+- `type: "animated"` 时 `value` 是预设动画背景的 id（渐变流动/几何漂浮/极光/波浪/粒子飘浮/星空宇宙，见 `src/backgroundPresets.ts` 和 `src/components/AnimatedBackground.tsx`），纯代码生成，不存储媒体数据。自动遵循系统 `prefers-reduced-motion`（开启时降级成静止画面）；标签页切到后台时暂停动画，不空耗性能。
 - `type: "video"` 时 `value` 是用户上传的视频或 GIF 的 base64 data URL（`src/backgroundMedia.ts` 处理，20MB 硬上限，不做转码压缩），视频用 `<video autoplay loop muted playsInline>` 铺满页面播放，GIF 走 CSS 背景图（浏览器原生动画）。
 
 编辑模式下（`?edit=1`）页面顶部"导出配置"按钮旁边有一个"🎨 更换背景"入口：点开的面板按类型分 4 个 tab（纯色 / 图片 / 动画 / 视频）：

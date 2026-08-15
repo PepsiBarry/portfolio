@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 /**
  * 预设动画背景：type "animated" 时渲染，value 是某个预设的 id
  * （预设列表见 src/backgroundPresets.ts）。
- * 5 款预设，风格偏简洁（个人作品集，不是游戏网站）：
- *   - gradient-flow / floating-shapes / aurora / waves 四款用纯 CSS
- *     animation 实现（性能开销小，具体 keyframes 在 src/index.css），
+ * 6 款预设，风格偏简洁（个人作品集，不是游戏网站）：
+ *   - gradient-flow / floating-shapes / aurora / waves / starry-space 五款
+ *     用纯 CSS animation 实现（性能开销小，具体 keyframes 在 src/index.css），
  *   - particles（粒子飘浮）纯 CSS 很难做出自然的随机漂移感，用 canvas +
  *     requestAnimationFrame 实现，是唯一"CSS 做不到才用 canvas"的例外。
  *
@@ -45,6 +45,29 @@ function usePrefersReducedMotion(): boolean {
   return reduced
 }
 
+/**
+ * 星空背景的星点：位置/大小/闪烁节奏都需要随机，但**不能**每次渲染都重新
+ * 随机——那样组件一重渲染星星就会整体跳一次位置。用一个固定种子的伪随机
+ * 数列在模块加载时算一次（LCG，够用于生成视觉噪点，不需要密码学强度），
+ * 结果既是随机分布的、又在整个会话里稳定不变，刷新页面也是同一份星图。
+ */
+const STAR_COUNT = 70
+const STARS = (() => {
+  let seed = 20240611
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296
+    return seed / 4294967296
+  }
+  return Array.from({ length: STAR_COUNT }, () => ({
+    left: `${rand() * 100}%`,
+    top: `${rand() * 100}%`,
+    size: `${1 + rand() * 2}px`,
+    // 错开每颗星的起始时间和周期，避免所有星星同步闪烁（那样会像整屏在呼吸）
+    delay: `${rand() * -6}s`,
+    duration: `${3 + rand() * 4}s`,
+  }))
+})()
+
 interface AnimatedBackgroundProps {
   presetId: string
 }
@@ -79,6 +102,28 @@ export default function AnimatedBackground({ presetId }: AnimatedBackgroundProps
       return (
         <div className={`${base} bg-anim-waves ${pausedClass}`}>
           <div className="wave" />
+        </div>
+      )
+    case 'starry-space':
+      return (
+        <div className={`${base} bg-anim-starry ${pausedClass}`}>
+          {STARS.map((star, i) => (
+            <span
+              key={i}
+              className="star"
+              style={{
+                left: star.left,
+                top: star.top,
+                width: star.size,
+                height: star.size,
+                animationDelay: star.delay,
+                animationDuration: star.duration,
+              }}
+            />
+          ))}
+          <div className="planet planet-1" />
+          <div className="planet planet-2" />
+          <div className="planet planet-3" />
         </div>
       )
     case 'gradient-flow':

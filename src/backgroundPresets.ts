@@ -18,4 +18,5 @@ export const ANIMATED_BACKGROUND_PRESETS: AnimatedBackgroundPreset[] = [
   { id: 'aurora', label: '极光', swatch: 'linear-gradient(120deg,#0f172a,#5eead4,#818cf8)' },
   { id: 'waves', label: '波浪', swatch: 'linear-gradient(180deg,#e0f2fe,#38bdf8)' },
   { id: 'particles', label: '粒子飘浮', swatch: 'radial-gradient(circle,#0ea5e9 15%,#0f172a 16%)' },
+  { id: 'starry-space', label: '星空宇宙', swatch: 'radial-gradient(circle at 70% 35%,#a78bfa 8%,transparent 9%),linear-gradient(160deg,#0b1026,#1e1b4b 55%,#312e81)' },
 ]
