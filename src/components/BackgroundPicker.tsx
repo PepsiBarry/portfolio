@@ -3,6 +3,7 @@ import { processImageFile, formatBytes } from '../imageProcessing'
 import { processBackgroundMediaFile } from '../backgroundMedia'
 import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import ImageCropModal from './ImageCropModal'
+import { PopoverShell } from './ModalShell'
 import type { ProfileBackground } from '../types'
 
 /**
@@ -13,6 +14,11 @@ import type { ProfileBackground } from '../types'
  *
  * 没有做"点击面板外关闭"，只给了一个明确的"关闭"按钮——不需要额外的
  * document 级点击监听，面板本身内容也不算多，够用。
+ *
+ * 外壳用共用的 PopoverShell（第一轮）：原来是自己写的一个 `absolute` div，
+ * 没有任何高度上限，窄屏或矮窗口下"动画"tab 那一格 6 个预设会直接顶出屏幕
+ * 底部、又滚不动，跟裁切面板底部按钮被截断是同一类问题。换成 PopoverShell
+ * 之后头部固定、内容区自己滚、高度上限由 .popover-panel 统一管。
  */
 
 /** 8 个预设背景色，覆盖浅色/深色/几个常见强调色，不做完整调色板 */
@@ -112,18 +118,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
   }
 
   return (
-    <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-gray-300 bg-white p-3 shadow-lg">
-      <div className="mb-2 flex min-h-[44px] items-center justify-between">
-        <span className="text-xs font-medium text-gray-700">更换背景</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
-        >
-          关闭
-        </button>
-      </div>
-
+    <PopoverShell title="更换背景" onClose={onClose}>
       {/* min-h-[44px]：触屏最小可点击尺寸（UX_REVIEW.md F7） */}
       <div className="mb-3 flex gap-1 border-b border-gray-200">
         {TABS.map((t) => (
@@ -226,6 +221,6 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
           onConfirm={handleCropConfirm}
         />
       )}
-    </div>
+    </PopoverShell>
   )
 }
