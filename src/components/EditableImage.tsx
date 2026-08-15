@@ -86,8 +86,17 @@ export default function EditableImage({
 
     const loadStatic = () => {
       const img = new window.Image()
+      // decoding='async' 让解码在主线程之外进行（第七轮）。首屏可能同时有
+      // 七个模块、每个模块几张 base64 大图，同步解码会把主线程占住、首屏
+      // 明显卡一下。这不改变"什么时候开始加载"，只是不阻塞主线程。
+      img.decoding = 'async'
       img.onload = () => {
         if (!cancelled) setDisplayImage(img)
+      }
+      // 图片地址失效/数据损坏时保持占位色块，不显示破图（第八轮 8-5 会在
+      // 这条路径上补更明确的失败提示）
+      img.onerror = () => {
+        if (!cancelled) setDisplayImage(null)
       }
       img.src = element.content
     }

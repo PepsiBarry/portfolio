@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Stage, Layer, Rect, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
 import type { Box } from '../alignmentGuides'
 import { processImageFile, formatBytes, type ImagePurpose } from '../imageProcessing'
-import ImageCropModal from './ImageCropModal'
 import type { CropShape } from '../imageCrop'
 import {
   computeScale,
@@ -28,6 +27,10 @@ import {
   type ContentKind,
   type ContentSeed,
 } from '../types'
+
+/** 裁切面板懒加载（第七轮）：只有编辑模式下真的选了一张图才用得到，
+ *  访客根本走不到这里，没必要打进主包让所有人都下载 */
+const ImageCropModal = lazy(() => import('./ImageCropModal'))
 
 /**
  * CanvasModule —— 唯一的模块类型：自由画布模块
@@ -801,7 +804,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                   : '保存'}
           </button>
           {cropTarget && (
-            <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />
+            <Suspense fallback={null}>
+              <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />
+            </Suspense>
           )}
         </>
       )}

@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { processImageFile, formatBytes } from '../imageProcessing'
 import { processBackgroundMediaFile } from '../backgroundMedia'
 import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
-import ImageCropModal from './ImageCropModal'
 import { PopoverShell } from './ModalShell'
-import UnsplashPanel from './UnsplashPanel'
+
+/**
+ * 裁切面板和在线图库这两块都懒加载（第七轮）：它们只有在用户真的点进
+ * "图片 -> 上传"或"图库"tab 时才需要，而绝大多数访问者根本不会打开编辑
+ * 模式，更不会走到这两步。放进主包等于让每个访客都为两个他们用不到的
+ * 功能付下载和解析的代价。
+ */
+const ImageCropModal = lazy(() => import('./ImageCropModal'))
+const UnsplashPanel = lazy(() => import('./UnsplashPanel'))
 import { DEFAULT_PHOTO_DIM, type ProfileBackground } from '../types'
 
 /**
@@ -257,6 +264,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
               </span>
             </label>
           )}
+          <Suspense fallback={<p className="py-3 text-center text-xs text-ink-soft">正在加载在线图库…</p>}>
           <UnsplashPanel
             selectedPhotoId={background.type === 'unsplash' ? background.unsplash?.id : undefined}
             onSelect={(photo) =>
@@ -277,16 +285,19 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
               })
             }
           />
+          </Suspense>
         </>
       )}
 
       {cropFile && (
-        <ImageCropModal
-          file={cropFile}
-          defaultShape="rect"
-          onCancel={() => setCropFile(null)}
-          onConfirm={handleCropConfirm}
-        />
+        <Suspense fallback={null}>
+          <ImageCropModal
+            file={cropFile}
+            defaultShape="rect"
+            onCancel={() => setCropFile(null)}
+            onConfirm={handleCropConfirm}
+          />
+        </Suspense>
       )}
     </PopoverShell>
   )

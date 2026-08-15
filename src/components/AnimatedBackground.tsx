@@ -227,30 +227,52 @@ function ParticlesBackground({ reducedMotion }: { reducedMotion: boolean }) {
       return () => window.removeEventListener('resize', resize)
     }
 
-    let rafId: number
+    /**
+     * 标签页切到后台时**彻底停掉** rAF 循环，切回来再重新启动（第七轮）。
+     *
+     * 原来的写法是循环照跑、只是在里面判断 document.hidden 跳过重绘。那样
+     * 每一帧仍然要唤醒一次 JS。改成在 visibilitychange 里 cancel/restart，
+     * 后台期间连回调都不排队——笔记本上少一个空转的定时唤醒源，对电量是
+     * 实打实的差别。
+     */
+    let rafId: number | null = null
     let running = true
+
     const tick = () => {
       if (!running) return
-      if (!document.hidden) {
-        for (const p of particles) {
-          p.x += p.vx
-          p.y += p.vy
-          if (p.y < -10) {
-            p.y = canvas.height + 10
-            p.x = Math.random() * canvas.width
-          }
-          if (p.x < -10) p.x = canvas.width + 10
-          if (p.x > canvas.width + 10) p.x = -10
+      for (const p of particles) {
+        p.x += p.vx
+        p.y += p.vy
+        if (p.y < -10) {
+          p.y = canvas.height + 10
+          p.x = Math.random() * canvas.width
         }
-        paint()
+        if (p.x < -10) p.x = canvas.width + 10
+        if (p.x > canvas.width + 10) p.x = -10
       }
+      paint()
       rafId = requestAnimationFrame(tick)
     }
-    rafId = requestAnimationFrame(tick)
+
+    const start = () => {
+      if (rafId === null && running) rafId = requestAnimationFrame(tick)
+    }
+    const stop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+      }
+    }
+    const onVisibility = () => (document.hidden ? stop() : start())
+
+    document.addEventListener('visibilitychange', onVisibility)
+    if (!document.hidden) start()
+    else paint() // 后台加载时先画一帧静止画面，切回前台不会是空白
 
     return () => {
       running = false
-      cancelAnimationFrame(rafId)
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('resize', resize)
     }
   }, [reducedMotion])
