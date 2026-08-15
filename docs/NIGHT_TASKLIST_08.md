@@ -61,14 +61,14 @@
 
 ## 第三轮：接入 Unsplash API 做背景图搜索
 
-- [ ] 3-1 密钥配置：`VITE_UNSPLASH_ACCESS_KEY` 环境变量 + `.env.example`（值留空）+ 确认 `.env.local` 在 `.gitignore`
-- [ ] 3-2 无 key 时降级：正常编译、面板正常打开、不崩溃，搜索区展示友好提示并给出 unsplash.com/developers
-- [ ] 3-3 搜索功能：`GET /search/photos` + `Authorization: Client-ID` 头 + 500ms 防抖 + `urls.thumb` 缩略图网格 + 翻页/加载更多 + 同关键词内存缓存
-- [ ] 3-4 五种状态各自的界面反馈：加载中 / 有结果 / 无结果 / 请求失败（429 明确提示）/ 未配置 key
-- [ ] 3-5 选中后用 `urls.regular`，加载期间 `urls.thumb` 做模糊占位，大图到位再切换
-- [ ] 3-6 Unsplash 合规四条：(a) 直接 hotlink 不转存 (b) 选定时 GET `links.download_location` (c) 署名含摄影师 + Unsplash 两个链接 (d) 两个链接都带 utm 参数（写工具函数处理 `?`/`&` 边界）
-- [ ] 3-7 署名在编辑模式和访客模式都显示，小而淡放在页面角落，可读可点
-- [ ] 3-8 持久化：图片 URL / 缩略图 URL / 摄影师姓名 / 摄影师主页链接 / 图片 ID，导出带出，访客模式还原背景并显示署名
+- [x] 3-1 密钥配置：`VITE_UNSPLASH_ACCESS_KEY` 环境变量 + `.env.example`（值留空）+ 确认 `.env.local` 在 `.gitignore`
+- [x] 3-2 无 key 时降级：正常编译、面板正常打开、不崩溃，搜索区展示友好提示并给出 unsplash.com/developers
+- [x] 3-3 搜索功能：`GET /search/photos` + `Authorization: Client-ID` 头 + 500ms 防抖 + `urls.thumb` 缩略图网格 + 翻页/加载更多 + 同关键词内存缓存
+- [x] 3-4 五种状态各自的界面反馈：加载中 / 有结果 / 无结果 / 请求失败（429 明确提示）/ 未配置 key
+- [x] 3-5 选中后用 `urls.regular`，加载期间 `urls.thumb` 做模糊占位，大图到位再切换
+- [x] 3-6 Unsplash 合规四条：(a) 直接 hotlink 不转存 (b) 选定时 GET `links.download_location` (c) 署名含摄影师 + Unsplash 两个链接 (d) 两个链接都带 utm 参数（写工具函数处理 `?`/`&` 边界）
+- [x] 3-7 署名在编辑模式和访客模式都显示，小而淡放在页面角落，可读可点
+- [x] 3-8 持久化：图片 URL / 缩略图 URL / 摄影师姓名 / 摄影师主页链接 / 图片 ID，导出带出，访客模式还原背景并显示署名
 - [ ] 3-9 README.md 和 README.zh-CN.md 补一节说明如何申请配置自己的 key + 署名规则提醒
 
 **待人工验证**：填入真实 key 后搜索是否正常、署名两个链接是否都出现且可点击。

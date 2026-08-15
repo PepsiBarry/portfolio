@@ -7,6 +7,8 @@ import GridCanvasModule from './components/GridCanvasModule'
 import BackgroundPicker from './components/BackgroundPicker'
 import AnimatedBackground from './components/AnimatedBackground'
 import VideoBackground from './components/VideoBackground'
+import UnsplashBackground from './components/UnsplashBackground'
+import UnsplashAttribution from './components/UnsplashAttribution'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
@@ -218,7 +220,7 @@ function backgroundStyle(background: ProfileBackground): React.CSSProperties {
       backgroundRepeat: 'no-repeat',
     }
   }
-  if (background.type === 'animated' || background.type === 'video') {
+  if (background.type === 'animated' || background.type === 'video' || background.type === 'unsplash') {
     return {}
   }
   return { backgroundColor: background.value || '#ffffff' }
@@ -233,6 +235,9 @@ function renderBackgroundLayer(background: ProfileBackground): React.ReactNode {
   }
   if (background.type === 'video' && background.value) {
     return <VideoBackground src={background.value} />
+  }
+  if (background.type === 'unsplash' && background.value) {
+    return <UnsplashBackground url={background.value} meta={background.unsplash} />
   }
   return null
 }
@@ -324,6 +329,12 @@ function App() {
       style={backgroundStyle(profileData.background)}
     >
       {renderBackgroundLayer(profileData.background)}
+      {/* Unsplash 署名：编辑模式和访客模式都要显示。这不是可选的装饰，是
+          Unsplash API 使用条款的硬性要求（摄影师 + Unsplash 两个链接，都带
+          utm 参数），所以**不加** isEditMode 判断——合规跟"谁在看"无关 */}
+      {profileData.background.type === 'unsplash' && profileData.background.unsplash && (
+        <UnsplashAttribution meta={profileData.background.unsplash} />
+      )}
       <div className="flex w-full max-w-[960px] flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold sm:text-2xl">{profileData.name} 的作品集</h1>
         {isEditMode && (

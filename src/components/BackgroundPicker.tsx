@@ -4,13 +4,14 @@ import { processBackgroundMediaFile } from '../backgroundMedia'
 import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import ImageCropModal from './ImageCropModal'
 import { PopoverShell } from './ModalShell'
+import UnsplashPanel from './UnsplashPanel'
 import type { ProfileBackground } from '../types'
 
 /**
- * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。四种背景类型
- * 分 4 个 tab 展示（纯色 / 图片 / 动画 / 视频），不挤成一坨——每种类型
- * 的可选项数量、交互方式都不一样（点选色块 / 上传+裁切 / 点选预设 /
- * 上传文件），放进各自的 tab 里比一次性全部平铺更清楚。
+ * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。五种背景类型
+ * 分 5 个 tab 展示（纯色 / 图片 / 动画 / 视频 / 图库），不挤成一坨——每种
+ * 类型的可选项数量、交互方式都不一样（点选色块 / 上传+裁切 / 点选预设 /
+ * 上传文件 / 在线搜索），放进各自的 tab 里比一次性全部平铺更清楚。
  *
  * 没有做"点击面板外关闭"，只给了一个明确的"关闭"按钮——不需要额外的
  * document 级点击监听，面板本身内容也不算多，够用。
@@ -33,13 +34,14 @@ const PRESET_COLORS = [
   '#fef3c7',
 ]
 
-type Tab = 'color' | 'image' | 'animated' | 'video'
+type Tab = 'color' | 'image' | 'animated' | 'video' | 'unsplash'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'color', label: '纯色' },
   { id: 'image', label: '图片' },
   { id: 'animated', label: '动画' },
   { id: 'video', label: '视频' },
+  { id: 'unsplash', label: '图库' },
 ]
 
 interface BackgroundPickerProps {
@@ -118,7 +120,7 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
   }
 
   return (
-    <PopoverShell title="更换背景" onClose={onClose}>
+    <PopoverShell title="更换背景" onClose={onClose} widthClass="w-80">
       {/* min-h-[44px]：触屏最小可点击尺寸（UX_REVIEW.md F7） */}
       <div className="mb-3 flex gap-1 border-b border-gray-200">
         {TABS.map((t) => (
@@ -211,6 +213,27 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
             className="hidden"
           />
         </div>
+      )}
+
+      {tab === 'unsplash' && (
+        <UnsplashPanel
+          selectedPhotoId={background.type === 'unsplash' ? background.unsplash?.id : undefined}
+          onSelect={(photo) =>
+            // 存的是远程 URL 而不是 base64——Unsplash 要求直接 hotlink，
+            // 不允许下载转存（见 src/unsplash.ts 顶部注释）
+            onChange({
+              type: 'unsplash',
+              value: photo.regularUrl,
+              unsplash: {
+                id: photo.id,
+                thumbUrl: photo.thumbUrl,
+                photographerName: photo.photographerName,
+                photographerUrl: photo.photographerUrl,
+                alt: photo.alt,
+              },
+            })
+          }
+        />
       )}
 
       {cropFile && (
