@@ -235,3 +235,100 @@ layout.json 会破坏既有的数据边界和导出链路，收益为零。按"�
 2. **署名两个链接是否都出现且可点击**，以及在浅色背景图上是否仍然可读
    （垫了半透明深色底 + backdrop-blur，但实际效果没看过）。
 3. **选中图片后背景是否先糊后清、没有白屏**。
+
+---
+
+## 第四轮：Dark 模式基础设施
+
+新增 [src/theme.ts](src/theme.ts)、`ThemeToggle.tsx`，`index.css` 顶部加了
+颜色令牌层，`index.html` 加了防闪烁内联脚本。
+
+### 令牌体系（4-1）
+
+`:root` 是 light，`:root[data-theme='dark']` 是 dark，两边都设
+`color-scheme`（让浏览器原生滚动条、下拉框跟着切换）。除了清单点名的 12 个
+令牌，另加了一组状态色：danger / success / warning 各有"文字色 / 浅底色 /
+实心按钮底色"三个变量，外加一个 `--on-solid` 统一所有实心状态按钮上的
+文字色——light 下是白字，dark 下实心按钮底色变亮，文字必须反过来用深色。
+
+**关键实现**：用 Tailwind v4 的 `@theme inline` 把令牌映射成颜色工具类，
+组件里直接写 `bg-surface` / `text-ink` / `border-line`，不用到处写
+`bg-[var(--bg-surface)]`。`inline` 这个关键字是重点——它让 Tailwind 直接
+引用变量而不是复制当时的值，所以 `data-theme` 一变所有工具类跟着变。
+已核对构建产物：20 个语义工具类全部正确解析成 `var(--token)`。
+
+`data-theme` 上永远是 `light` / `dark` 这两个**已解析**的值之一，不会是
+`system`——"跟随系统"只是存在 localStorage 里的偏好。这样 CSS 那边不用
+再写一遍 `prefers-color-scheme` 查询，少一处会写歪的地方。
+
+### 一个顺带解决的问题（不解决的话 dark 模式看起来像没生效）
+
+`config/profile.json` 里 `background` 钉死的是 `#f5f5f5`，切到 dark 模式
+页面底色纹丝不动，只有卡片变深——看起来像功能坏了。新增了 `type: 'theme'`
+（跟随主题）背景类型，用 `--bg-page`，作为**缺省值**，并在"纯色"tab 里排
+第一个。用户显式选的具体颜色/图片仍然**不**跟随主题——那是用户内容，
+跟第五轮画布文字颜色是同一个原则。
+
+> 你现有的 `config/profile.json` 没有改动，还是 `#f5f5f5`。想看到完整的
+> dark 效果，去"更换背景 → 纯色 → 🌗 跟随主题"点一下再导出配置。
+
+### 硬编码颜色清理（4-5）
+
+改动的文件：`App.tsx`、`ModalShell.tsx`、`GridCanvasModule.tsx`、
+`TextEditOverlay.tsx`、`BackgroundPicker.tsx`、`ImageCropModal.tsx`、
+`UnsplashPanel.tsx`、`CanvasToolbar.tsx`、`CanvasModule.tsx`、
+`index.css`。共替换 100+ 处 `bg-white` / `text-gray-*` / `border-gray-*` /
+`bg-blue-*` / `text-red-*` 等固定调色板 class。裁切预览的透明棋盘格原来是
+内联 `conic-gradient(#e5e7eb, white...)`，抽成 `.transparency-grid` 走令牌。
+
+**有意保留的例外，共两处**，理由是同一个：它们压在**用户任选的照片**上，
+不是压在主题化的界面底板上，照片可能亮可能暗，跟当前是 light 还是 dark
+毫无关系，跟着主题走反而会坏事。
+
+| 位置 | 保留的颜色 | 理由 |
+|---|---|---|
+| `UnsplashAttribution.tsx` | 半透明黑底 + 白字 | dark 模式配一张雪景照片，深色文字直接消失。固定"深色底 + 白字"在任何照片上都能读 |
+| `ImageCropModal.tsx` 多边形顶点圆点 | `border-white` | 白色描边的作用是在任何底图上把圆点跟背景分开，跟着主题走会在深色照片上糊成一团 |
+
+另有几类**不属于 UI 颜色**、本来就该是字面值的，没有动：
+`BackgroundPicker` 的 8 个预设色块（那是用户可选的颜色数据）、
+`backgroundPresets.ts` 的预览色卡、`AnimatedBackground` 里粒子预设自己的
+配色、`planetTexture.ts` 的星球调色板。
+
+画布内部（Konva）的颜色**这一轮没动**，是第五轮的范围。
+
+### 防闪烁（4-3）
+
+`index.html` `<head>` 里的同步内联脚本，必须同时满足三条才有用：内联
+（外部文件要多一次网络往返，那段时间页面已经用浅色画出来了）、同步（不带
+defer/async）、早于 React 挂载。正因为这三条，它没法 `import` `theme.ts`，
+只能把逻辑重写一遍——两边的存储 key / 属性名 / 默认值是重复的，**改一边
+要同步改另一边**，两个文件的注释里都写了这句话。`try/catch` 是必须的：
+隐私模式下读 `localStorage` 会直接抛异常。
+
+### 切换过渡（4-6）
+
+`.theme-transition` 只在切换的那一刻挂上、250ms 后摘掉。无条件常驻的话，
+页面上任何一处 hover 变色都会拖着 200ms 的尾巴，交互明显发黏。
+`prefers-reduced-motion` 下整条过渡关掉。
+
+### 实测
+
+三态循环 🖥️跟随系统 → ☀️浅色 → 🌙深色 → 🖥️跟随系统，`data-theme` 与
+`color-scheme` 同步切换，localStorage 存的是偏好而不是解析结果。
+light 下 `body` 背景 `rgb(241,242,244)`、面板 `rgb(255,255,255)`；
+dark 下 `rgb(14,17,22)` / `rgb(24,27,33)`。构建产物里确认了内联脚本、
+`.theme-transition` 规则、`prefers-reduced-motion` 覆盖规则都在。
+
+### 回归保护
+
+- **编辑/访客隔离**：动到了 `App.tsx` 的头部结构——主题按钮**有意**放在
+  `isEditMode` 判断之外（访客也该能切深浅色），其余编辑控件仍然全部包在
+  `isEditMode &&` 里，这一点重新核对过。
+- GIF 播放、撤销重做、导出链路：没有触碰。
+
+### 待人工验证
+
+1. **刷新时是否还有白屏闪烁**（dark 模式下按 F5 反复试几次）。
+2. **切换过渡是否顺眼**，会不会觉得 200ms 太慢或太快。
+3. 三态按钮的文案/图标是否一眼能分清当前状态。
