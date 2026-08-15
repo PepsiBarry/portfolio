@@ -154,11 +154,11 @@
 
 ## 第十一轮：构建与部署验证
 
-- [ ] 11-1 完整 `npm run build` + `npm run preview` 起生产构建本地服务，确认生产环境功能正常
-- [ ] 11-2 检查生产构建泄漏：无硬编码 key、无本地绝对路径、无调试 console.log 残留
-- [ ] 11-3 路径配置：`vite.config` 的 base 能同时适配域名根目录和 GitHub Pages 子路径，写清楚怎么切换
-- [ ] 11-4 写 `docs/DEPLOY.md`：如何构建、产物在哪、如何上传到阿里云 ECS 的 Nginx 目录、Nginx 基础配置（含 SPA history 回退）
-- [ ] 11-5 检查 favicon / og:title / og:description / og:image，og:image 确保微信分享有预览图
+- [x] 11-1 完整 `npm run build` + `npm run preview` 起生产构建本地服务，确认生产环境功能正常
+- [x] 11-2 检查生产构建泄漏：无硬编码 key、无本地绝对路径、无调试 console.log 残留
+- [x] 11-3 路径配置：`vite.config` 的 base 能同时适配域名根目录和 GitHub Pages 子路径，写清楚怎么切换
+- [x] 11-4 写 `docs/DEPLOY.md`：如何构建、产物在哪、如何上传到阿里云 ECS 的 Nginx 目录、Nginx 基础配置（含 SPA history 回退）
+- [x] 11-5 检查 favicon / og:title / og:description / og:image，og:image 确保微信分享有预览图
 
 ---
 

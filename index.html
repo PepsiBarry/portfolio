@@ -16,19 +16,33 @@
       content="赵柏闻的个人作品集：技术背景扎实的产品/项目型人才，涵盖 AI 内容生成平台、ROS2 仓储机器人、STM32 物联网、C# 测试数据分析等项目。"
     />
 
-    <!-- Open Graph：分享到微信/其它平台时的预览信息。og:image 需要一张
-         真实可访问的绝对 URL 图片，站点还没有正式部署域名，所以这里先不写
-         （给一个填错的相对路径反而会让预览显示成破图）；部署之后补上
-         <meta property="og:image" content="https://你的域名/og-cover.png" />
-         和 og:url 即可。 -->
+    <!--
+      Open Graph：分享到微信/其它平台时的预览信息。
+
+      og:image 已经有了：public/og-cover.jpg（1200x630，50KB，代码生成的
+      深蓝星空封面，跟站点的"星空宇宙"背景预设同一套视觉语言）。
+
+      ⚠️ **部署后必须把下面两处的域名换成真实域名**（第十一轮 11-5）：
+      og:image 和 og:url 都要求**绝对 URL**，相对路径在微信里会直接显示成
+      没有配图。占位域名 example.com 的效果跟没填是一样的，但至少标签结构
+      是齐的，改的时候只用替换域名不用重新研究要写哪些标签。
+      具体步骤见 docs/DEPLOY.md 的"分享预览图"一节。
+    -->
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://example.com/og-cover.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="https://example.com/" />
     <meta property="og:title" content="赵柏闻 - 作品集" />
     <meta
       property="og:description"
       content="赵柏闻的个人作品集：技术背景扎实的产品/项目型人才，涵盖 AI 内容生成平台、ROS2 仓储机器人、STM32 物联网、C# 测试数据分析等项目。"
     />
     <meta property="og:locale" content="zh_CN" />
-    <meta name="twitter:card" content="summary" />
+    <!-- 有了 1200x630 的封面之后用 summary_large_image，预览图会是大图而不是
+         右侧一个小方块 -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://example.com/og-cover.jpg" />
     <meta name="twitter:title" content="赵柏闻 - 作品集" />
     <meta
       name="twitter:description"
