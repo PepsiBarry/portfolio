@@ -12,6 +12,10 @@ interface CanvasToolbarProps {
   /** 当前选中的元素；只有选中图片时才显示"锁定比例"这一行 */
   selectedElement: CanvasElement | null
   onChangeLockAspectRatio: (locked: boolean) => void
+  onUndo: () => void
+  onRedo: () => void
+  canUndo: boolean
+  canRedo: boolean
 }
 
 export default function CanvasToolbar({
@@ -20,11 +24,15 @@ export default function CanvasToolbar({
   onAddImage,
   selectedElement,
   onChangeLockAspectRatio,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
 }: CanvasToolbarProps) {
   return (
     <>
       <div className="flex-none text-xs text-gray-500">
-        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，改完点击"保存"
+        拖拽移动 / 四角拖拽缩放 / 双击文字进入编辑，Ctrl+Z 撤销，改完点击"保存"
       </div>
       {/* 压缩前后对比提示，选图/裁切确认之后短暂出现——不是黑箱操作，
           让用户知道图片体积发生了什么变化（第五轮） */}
@@ -46,6 +54,28 @@ export default function CanvasToolbar({
           className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100"
         >
           + 添加图片
+        </button>
+        {/* 撤销/重做：键盘快捷键之外再给一组按钮，触屏设备上没有 Ctrl 键，
+            没有按钮就完全用不了这个功能 */}
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title="撤销（Ctrl+Z）"
+          aria-label="撤销"
+          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          ↶ 撤销
+        </button>
+        <button
+          type="button"
+          onClick={onRedo}
+          disabled={!canRedo}
+          title="重做（Ctrl+Shift+Z / Ctrl+Y）"
+          aria-label="重做"
+          className="min-h-[44px] rounded border border-gray-400 px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          ↷ 重做
         </button>
       </div>
       {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西。

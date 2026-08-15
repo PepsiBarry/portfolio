@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Stage, Layer } from 'react-konva'
 import { CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
 import type { Box } from '../alignmentGuides'
@@ -6,6 +6,7 @@ import { processImageFile, formatBytes, type ImagePurpose } from '../imageProces
 import ImageCropModal from './ImageCropModal'
 import type { CropShape } from '../imageCrop'
 import { computeScale, storageKey, loadInitialElements, findNonOverlappingPosition } from '../canvasModuleUtils'
+import { elementsReducer, createElementsState, canUndo, canRedo } from '../elementsHistory'
 import EditableText from './EditableText'
 import EditableImage from './EditableImage'
 import GuideOverlay from './GuideOverlay'
@@ -72,9 +73,34 @@ interface CanvasModuleProps {
 }
 
 export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode }: CanvasModuleProps) {
-  const [elements, setElements] = useState<CanvasElement[]>(() =>
-    loadInitialElements(moduleId, contentKind, seed),
+  // 画布内容走带历史栈的 reducer（见 src/elementsHistory.ts），支持撤销/重做。
+  // 对组件其余部分来说，`elements` 和下面这个 setElements 的用法跟原来的
+  // useState 完全一样，只是多了一个可选的 coalesceKey 参数用来控制"连续的
+  // 同类微调要不要合并成一条历史"——不传就是"这一步单独成为一条历史"。
+  const [history, dispatch] = useReducer(
+    elementsReducer,
+    undefined,
+    () => createElementsState(loadInitialElements(moduleId, contentKind, seed)),
   )
+  const elements = history.present
+
+  /**
+   * 替换画布内容。用法跟 useState 的 setter 一致（支持传函数），额外的
+   * coalesceKey 用来把一串连续的同类微调（拖拽过程中的每一帧、逐字符改文字）
+   * 合并成一条历史记录，否则按一次 Ctrl+Z 只能退回一个像素/一个字符。
+   */
+  const setElements = useCallback(
+    (updater: CanvasElement[] | ((prev: CanvasElement[]) => CanvasElement[]), coalesceKey?: string | null) => {
+      dispatch({ type: 'set', elements: updater, coalesceKey })
+    },
+    [],
+  )
+
+  const undo = useCallback(() => dispatch({ type: 'undo' }), [])
+  const redo = useCallback(() => dispatch({ type: 'redo' }), [])
+  const undoAvailable = canUndo(history)
+  const redoAvailable = canRedo(history)
+
   const [selectedId, setSelectedId] = useState<string | null>(null)
   /** 当前正在编辑内容/字号的文字元素 id；非空时该元素改用 HTML 覆盖层渲染 */
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -88,10 +114,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // 一加载就被误判成"有未保存的改动"，这是实现时真实踩到的问题，不是猜测）。
   // 引用比较不受这个影响：只要没有真正的 setElements 调用产生新数组，
   // effect 两次拿到的 elements 都还是同一个引用，不会误判。
+  // 判断改成双向的（等于基准就清掉 dirty）而不是只会置 true：有了撤销功能之后，
+  // "改一笔又 Ctrl+Z 撤回去"是很常见的操作，撤回之后画布内容跟上次保存时**是
+  // 同一个数组引用**（历史栈存的就是引用），这时候还继续显示"有未保存的改动"
+  // 就是误报了。
   const savedElementsRef = useRef(elements)
   const [isDirty, setIsDirty] = useState(false)
   useEffect(() => {
-    if (elements !== savedElementsRef.current) setIsDirty(true)
+    setIsDirty(elements !== savedElementsRef.current)
   }, [elements])
 
   // 点击"保存"后短暂反馈成功/失败，2 秒后自动回到默认态（UX_REVIEW.md F12）——
@@ -131,9 +161,17 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     return () => observer.disconnect()
   }, [])
 
-  const handleChange = (id: string, patch: Partial<CanvasElement>) => {
-    setElements((prev) =>
-      prev.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+  /**
+   * 修改某个元素的若干字段。第三个参数是历史栈的合并标识（见
+   * src/elementsHistory.ts）：拖拽/缩放/改文字这类会连续触发很多次的操作，
+   * 传一个"元素 id + 操作种类"的 key 进来，短时间内的连续调用会被合并成
+   * 一条历史，这样一次 Ctrl+Z 能整体退回这次拖拽/这段输入之前，而不是只
+   * 退回一个像素或一个字符。不传则每次调用都单独成为一条历史。
+   */
+  const handleChange = (id: string, patch: Partial<CanvasElement>, coalesceKey?: string) => {
+    setElements(
+      (prev) => prev.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+      coalesceKey,
     )
   }
 
@@ -232,30 +270,47 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [editingId])
 
-  // 选中元素后按 Delete 删除。同时兼容 Backspace——很多笔记本键盘
-  // （尤其 Mac）上标着"delete"的键，浏览器实际报的 e.key 是 'Backspace'，
-  // 只处理 Delete 会导致这部分用户删不掉元素。
+  // 画布快捷键：Delete/Backspace 删除选中元素，Ctrl/Cmd+Z 撤销，
+  // Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做。
+  // Delete 同时兼容 Backspace——很多笔记本键盘（尤其 Mac）上标着"delete"的键，
+  // 浏览器实际报的 e.key 是 'Backspace'，只处理 Delete 会导致这部分用户删不掉元素。
   // 编辑文字内容/字号时（editingId 非空）以及焦点停留在任何 input/textarea 上时，
-  // 这两个键应该是正常的文本编辑操作，必须让它们直接跳过，不能被拦截去删元素。
+  // 这些键都应该是正常的文本编辑操作（包括输入框里的 Ctrl+Z 撤销打字），
+  // 必须让它们直接跳过，不能被画布拦截。
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 访客浏览模式下不允许删除元素——整个交互面本来就不该让访客碰到，这里
-      // 再挡一道防线，即使有人手动往 URL 里拼快捷键也不会生效
+      // 访客浏览模式下不响应任何编辑快捷键——整个交互面本来就不该让访客碰到，
+      // 这里再挡一道防线，即使有人手动往 URL 里拼快捷键也不会生效
       if (!isEditMode) return
-      if (!selectedId || editingId) return
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if (editingId) return
       const activeTag = document.activeElement?.tagName
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+
+      const modifier = e.ctrlKey || e.metaKey
+      if (modifier && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+        return
+      }
+      if (modifier && (e.key === 'y' || e.key === 'Y')) {
+        e.preventDefault()
+        redo()
+        return
+      }
+
+      if (!selectedId) return
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
       e.preventDefault()
-      // 删除是不可逆操作（没有撤销栈），用浏览器原生 confirm 挡一下误删
-      // （UX_REVIEW.md F4）——不用自定义弹窗，够用且不增加额外的 UI 状态
-      if (!window.confirm('确定要删除这个元素吗？此操作无法撤销。')) return
+      // 删错了现在可以 Ctrl+Z 撤回来，但删除仍然是破坏性最强的一步操作，
+      // confirm 保留着当第一道防线（UX_REVIEW.md F4）
+      if (!window.confirm('确定要删除这个元素吗？（删除后可以按 Ctrl+Z 撤销）')) return
       setElements((prev) => prev.filter((el) => el.id !== selectedId))
       setSelectedId(null)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedId, editingId, isEditMode])
+  }, [selectedId, editingId, isEditMode, setElements, undo, redo])
 
   /** 选中某个元素：置为当前选中项，并把它的 zIndex 置为最大值+1，实现"点哪个哪个置顶" */
   const handleSelect = (id: string) => {
@@ -374,6 +429,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           onChangeLockAspectRatio={(locked) =>
             selectedElement && handleChange(selectedElement.id, { lockAspectRatio: locked })
           }
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={undoAvailable}
+          canRedo={redoAvailable}
         />
       )}
       {/*
@@ -452,7 +511,15 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             <TextEditOverlay
               editingElement={editingElement}
               overlayRef={editOverlayRef}
-              onChange={(patch) => handleChange(editingElement.id, patch)}
+              // 文字内容/字号是逐字符触发的，按"元素 id + 改的是哪个字段"合并
+              // 历史：连续打字算一条，改完字号再改内容则分成两条
+              onChange={(patch) =>
+                handleChange(
+                  editingElement.id,
+                  patch,
+                  `edit-text:${editingElement.id}:${Object.keys(patch).join(',')}`,
+                )
+              }
             />
           )}
         </div>
