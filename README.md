@@ -1,32 +1,136 @@
-# React + TypeScript + Vite
+# Portfolio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+[![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=white)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Konva](https://img.shields.io/badge/Konva-canvas_editor-0D83CD)](https://konvajs.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Currently, two official plugins are available:
+**English** · [简体中文](README.zh-CN.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+A modular, self-hostable portfolio site with a built-in visual canvas editor. Every
+module is a free-form canvas you can arrange by dragging — and all of your personal
+content lives in three JSON files, completely separate from the code.
 
-## React Compiler
+**Demo:** see [Deployment](#deployment) below — this is a static site, so any static
+host works.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Why this exists
 
-## Expanding the Oxlint configuration
+Most portfolio templates make you edit React components to change your own content.
+This one doesn't. You edit your content **in the browser**, by dragging things around,
+then export three JSON files and commit them. The `/src` directory stays untouched.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## Features
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+**Editing**
+- Free-form canvas per module — drag, resize, and layer text and image elements
+- Smart alignment guides with real snapping, on both move **and** resize
+- Undo/redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`) with a 50-step history
+- Multi-select via `Shift`-click or marquee drag; move or delete a whole group at once
+- Built-in image cropper: circle, square, rectangle, or free-form polygon, plus rotation
+- Owner/visitor mode split — visitors get a read-only view with no editing UI at all
+
+**Media**
+- Automatic image compression with WebP output where supported, JPEG/PNG fallback
+- Per-purpose size budgets (avatars compress harder than full-width canvas images)
+- Before/after feedback so compression is never a black box (`3.2MB → 420KB`)
+- Animated GIFs actually animate on the canvas (decoded frame by frame — see
+  [Known limitations](#known-limitations))
+
+**Presentation**
+- Backgrounds: solid colour, image, six code-generated animated presets, or an
+  uploaded video/GIF
+- Animated backgrounds respect `prefers-reduced-motion` and pause when the tab is hidden
+- Responsive across phone / tablet / desktop by scaling each canvas proportionally
+  rather than re-flowing individual elements
+
+## Tech stack
+
+| | |
+|---|---|
+| Framework | React 18.3 + TypeScript (`strict`) |
+| Build | Vite 8 |
+| Styling | Tailwind CSS 4 |
+| Canvas | Konva.js + react-konva |
+| Grid layout | react-grid-layout (`Responsive` + `WidthProvider`) |
+| Lint | oxlint |
+| Backend | **None** — fully static |
+
+## Getting started
+
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Then open <http://localhost:5173>.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Type-check and build for production into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | Run oxlint |
+
+## Customising it after forking
+
+You only ever need to touch the three files in `/config`:
+
+| File | Contains |
+|---|---|
+| `config/profile.json` | Your name, headline, contact details, site background |
+| `config/content.json` | Projects, education, work experience |
+| `config/layout.json` | Where each module sits on the grid, and how big it is |
+
+There are two ways to edit them:
+
+**In the browser (recommended).** Open <http://localhost:5173/?edit=1> to enter owner
+mode. Drag elements around, edit text, swap images, change the background. Each module
+has its own **保存 (Save)** button, and the header has **导出配置 (Export config)**,
+which downloads the three JSON files. Replace the files in `/config` with the downloaded
+ones and commit.
+
+> Writing the files back to disk is deliberately left as a manual step — this is a
+> static site with no backend, so the browser cannot (and should not) write into your
+> repository.
+
+**By hand.** The JSON files are small and readable; editing them directly works fine,
+and is often quicker for a first pass right after forking.
+
+`?edit=1` is a presentation-layer switch, not access control — see
+[Known limitations](#known-limitations).
+
+## Deployment
+
+`npm run build` produces a fully static `dist/` directory. Deploy it anywhere that
+serves static files — GitHub Pages, Netlify, Vercel, Cloudflare Pages, or your own
+nginx. No server-side runtime is required.
+
+If you deploy under a sub-path (e.g. GitHub Pages project sites), set Vite's
+[`base`](https://vite.dev/config/shared-options.html#base) option accordingly.
+
+## Known limitations
+
+These are deliberate trade-offs, documented rather than hidden:
+
+- **`?edit=1` is not authentication.** It only hides editing UI from visitors. Anyone
+  can add the parameter themselves. Changes still can't reach your repository without
+  you exporting and committing them, but if you need real access control, that requires
+  a backend this project intentionally doesn't have.
+- **Animated GIF playback needs `ImageDecoder`** (WebCodecs), currently Chromium-only.
+  Elsewhere GIFs fall back to a static first frame. The usual `<img>` + `drawImage`
+  approach does not work: `drawImage` always returns frame 1 even while the `<img>`
+  visibly animates.
+- **Images are embedded as base64** in the JSON, so heavy use of large images will grow
+  your config files and may hit the browser's `localStorage` quota.
+- **Video/GIF backgrounds are not transcoded**, only size-capped at 20 MB.
+- **Tablet and phone grid layouts are derived from the desktop layout**, not separately
+  editable — editing the grid is a desktop-first task by design.
+
+A fuller status write-up lives in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+## License
+
+[MIT](LICENSE) © Baiwen Zhao

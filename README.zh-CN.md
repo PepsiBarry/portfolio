@@ -1,0 +1,125 @@
+# 作品集
+
+[![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=white)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Konva](https://img.shields.io/badge/Konva-画布编辑器-0D83CD)](https://konvajs.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+[English](README.md) · **简体中文**
+
+一个模块化、可自托管的作品集网站，自带可视化画布编辑器。每个模块都是一块可以
+自由拖拽排版的画布，而所有个人内容都放在三个 JSON 文件里，与代码完全分离。
+
+**在线预览：** 见下方[部署说明](#部署)——这是纯静态站点，任何静态托管都能跑。
+
+## 为什么做这个
+
+大多数作品集模板要改自己的内容就得去动 React 组件。这个不用。你在**浏览器里**
+拖着改，改完导出三个 JSON 文件提交进仓库就行，`/src` 目录一行都不用碰。
+
+## 功能
+
+**编辑**
+- 每个模块一块自由画布——文字和图片元素可拖拽、缩放、调整层级
+- 智能对齐参考线，移动**和**缩放时都是真吸附
+- 撤销/重做（`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`），50 步历史
+- `Shift` 点击或拖拽框选实现多选，可整组移动、批量删除
+- 内置图片裁切：圆形、正方形、矩形、任意多边形，另有 90° 旋转
+- 站主编辑模式与访客浏览模式分离——访客看到的是纯展示视图，没有任何编辑 UI
+
+**媒体**
+- 图片自动压缩，浏览器支持时优先输出 WebP，否则回退 JPEG/PNG
+- 按用途区分压缩上限（头像比通栏大图压得更狠）
+- 压缩前后对比提示（`3.2MB → 420KB`），不是黑箱操作
+- 画布里的 GIF 真的会动（逐帧解码播放，见[已知限制](#已知限制)）
+
+**呈现**
+- 背景支持：纯色、图片、6 款代码生成的动画预设、上传的视频/GIF
+- 动画背景遵循 `prefers-reduced-motion`，标签页切到后台自动暂停
+- 手机/平板/桌面响应式：整块画布等比缩放，而不是逐个元素重新排版
+
+## 技术栈
+
+| | |
+|---|---|
+| 框架 | React 18.3 + TypeScript（`strict`） |
+| 构建 | Vite 8 |
+| 样式 | Tailwind CSS 4 |
+| 画布 | Konva.js + react-konva |
+| 网格布局 | react-grid-layout（`Responsive` + `WidthProvider`） |
+| Lint | oxlint |
+| 后端 | **无** — 纯静态 |
+
+## 快速开始
+
+```bash
+npm install
+npm run dev
+```
+
+然后打开 <http://localhost:5173>。
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 启动开发服务器 |
+| `npm run build` | 类型检查 + 生产构建到 `dist/` |
+| `npm run preview` | 本地预览生产构建产物 |
+| `npm run lint` | 运行 oxlint |
+
+## Fork 之后怎么改成自己的
+
+你需要动的只有 `/config` 下这三个文件：
+
+| 文件 | 内容 |
+|---|---|
+| `config/profile.json` | 姓名、一句话定位、联系方式、网站背景 |
+| `config/content.json` | 项目、教育经历、实习经历 |
+| `config/layout.json` | 每个模块在网格里的位置和大小 |
+
+有两种改法：
+
+**在浏览器里改（推荐）。** 打开 <http://localhost:5173/?edit=1> 进入站主编辑模式，
+直接拖元素、改文字、换图片、换背景。每个模块有自己的「保存」按钮，页面顶部有
+「导出配置」，点了会把三个 JSON 文件下载下来。用下载到的文件替换 `/config` 下的
+同名文件，然后 `git commit`。
+
+> 「写回文件」这一步是有意留给人工的——这是没有后端的纯静态站点，浏览器不能
+> （也不应该）直接往你的仓库里写文件。
+
+**手动改。** 这三个 JSON 文件都很小、可读性也好，直接编辑完全没问题；刚 fork 完
+想快速填一遍内容时，往往手改更快。
+
+`?edit=1` 只是展示层开关，不是访问控制，见[已知限制](#已知限制)。
+
+## 部署
+
+`npm run build` 会产出完全静态的 `dist/` 目录，丢到任何能托管静态文件的地方即可
+——GitHub Pages、Netlify、Vercel、Cloudflare Pages，或者自己的 nginx，都不需要
+任何服务端运行时。
+
+如果部署在子路径下（比如 GitHub Pages 的项目站点），记得相应设置 Vite 的
+[`base`](https://vite.dev/config/shared-options.html#base) 选项。
+
+## 已知限制
+
+这些都是有意的取舍，写出来而不是藏起来：
+
+- **`?edit=1` 不是身份验证。** 它只是把编辑 UI 从访客视图里藏起来，任何人都能自己
+  在地址栏加上这个参数。改动仍然进不了你的仓库（必须由你导出并提交），但如果需要
+  真正的访问控制，那需要一个本项目有意不引入的后端。
+- **GIF 逐帧播放依赖 `ImageDecoder`**（WebCodecs），目前只有 Chromium 系支持，
+  其它浏览器回退到静态首帧。常见的 `<img>` + `drawImage` 那套办法是行不通的：
+  实测 `drawImage` 拿到的永远是第一帧，哪怕那个 `<img>` 正在屏幕上正常播放动画。
+- **图片以 base64 内嵌进 JSON**，大量使用大图会让 config 文件变大，也可能触到
+  浏览器 `localStorage` 的容量上限。
+- **视频/GIF 背景不做转码**，只有 20MB 的大小上限。
+- **平板和手机的网格布局由桌面布局派生**，不单独可编辑——调整网格本来就是
+  桌面优先的操作，这是有意的设计。
+
+更完整的项目状态梳理见 [PROJECT_STATUS.md](PROJECT_STATUS.md)。
+
+## 许可证
+
+[MIT](LICENSE) © 赵柏闻
