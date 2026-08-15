@@ -1,4 +1,5 @@
 {
+  "version": 1,
   "modules": [
     { "moduleId": "profile", "contentKind": "profile", "refId": null, "x": 0, "y": 0, "w": 6, "h": 9 },
     { "moduleId": "project-1", "contentKind": "project", "refId": "project-zhongcaoji", "x": 6, "y": 0, "w": 6, "h": 9 },

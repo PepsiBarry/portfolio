@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Rect, Image as KonvaImage } from 'react-konva'
+import { Rect, Text, Image as KonvaImage } from 'react-konva'
 import type Konva from 'konva'
 import { PLACEHOLDER_IMAGE_CONTENT } from '../types'
 import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
@@ -35,6 +35,8 @@ export default function EditableImage({
   // 画到 Konva Image 节点上的图源：静态图是 HTMLImageElement，动图是当前帧的
   // ImageBitmap（两者都属于 CanvasImageSource，Konva 都能直接画）
   const [displayImage, setDisplayImage] = useState<CanvasImageSource | null>(null)
+  /** 图片地址失效/数据损坏（第八轮 8-5）。跟"还没选图"是两回事，UI 上要能区分 */
+  const [loadFailed, setLoadFailed] = useState(false)
   const hasRealImage = element.content !== PLACEHOLDER_IMAGE_CONTENT
   // GIF 走原样读取（不经 canvas 重编码，见 imageProcessing.ts），data URL 前缀
   // 能可靠反映这一点。用来决定要不要尝试逐帧解码播放。
@@ -75,8 +77,11 @@ export default function EditableImage({
   useEffect(() => {
     if (!hasRealImage) {
       setDisplayImage(null)
+      setLoadFailed(false)
       return
     }
+    // 换图时先清掉上一张的失败标记，否则新图还在加载就先挂着"加载失败"
+    setLoadFailed(false)
 
     // 这一轮 effect 是否已经作废（内容切换/组件卸载）。异步流程每一步之后都要
     // 检查，避免上一张图片的解码结果覆盖掉新图片
@@ -93,10 +98,12 @@ export default function EditableImage({
       img.onload = () => {
         if (!cancelled) setDisplayImage(img)
       }
-      // 图片地址失效/数据损坏时保持占位色块，不显示破图（第八轮 8-5 会在
-      // 这条路径上补更明确的失败提示）
+      // 图片地址失效/数据损坏：退回占位框 + 标记失败（第八轮 8-5），
+      // 由渲染层画成虚线框 + "图片加载失败"，不显示浏览器的破图图标
       img.onerror = () => {
-        if (!cancelled) setDisplayImage(null)
+        if (cancelled) return
+        setDisplayImage(null)
+        setLoadFailed(true)
       }
       img.src = element.content
     }
@@ -195,7 +202,26 @@ export default function EditableImage({
           fill={colors.placeholderFill}
           stroke={colors.placeholderStroke}
           strokeWidth={1}
+          // 加载失败时用虚线框跟"还没选图的占位块"区分开（第八轮 8-5）：
+          // 两者的视觉差别必须存在，否则站主看到一个普通占位块只会以为
+          // "这里还没放图"，不会意识到图其实丢了
+          dash={loadFailed ? [4, 4] : undefined}
           {...commonProps}
+        />
+      )}
+      {/* 失败时在框中间写一行小字。不弹窗、不报错——一张图挂了不该打断
+          访客看作品集，但也不能让人以为这里本来就是空的 */}
+      {loadFailed && (
+        <Text
+          x={element.x}
+          y={element.y + element.height / 2 - 7}
+          width={element.width}
+          height={element.height}
+          text="图片加载失败"
+          fontSize={12}
+          align="center"
+          fill={colors.textDefault}
+          listening={false}
         />
       )}
     </>

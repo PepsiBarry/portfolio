@@ -10,6 +10,14 @@ import VideoBackground from './components/VideoBackground'
 import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
 import ThemeToggle from './components/ThemeToggle'
+import {
+  CONFIG_VERSION,
+  normalizeContent,
+  normalizeLayout,
+  normalizeProfile,
+  type ContentData,
+  type LayoutModuleConfig,
+} from './configSchema'
 import { MODULE_REGISTRY } from './moduleRegistry'
 import profileSeedJson from '../config/profile.json'
 import contentJson from '../config/content.json'
@@ -17,7 +25,6 @@ import layoutJson from '../config/layout.json'
 import type {
   CanvasElement,
   ContentItemSeed,
-  ContentKind,
   ContentSeed,
   ProfileBackground,
   ProfileSeed,
@@ -133,21 +140,8 @@ function useIsNarrow(): boolean {
 
 const ResponsiveGridLayout = WidthProvider(Responsive)
 
-interface LayoutModuleConfig {
-  moduleId: string
-  contentKind: ContentKind
-  refId: string | null
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-interface ContentData {
-  projects: ContentItemSeed[]
-  education: ContentItemSeed[]
-  experience: ContentItemSeed[]
-}
+// LayoutModuleConfig / ContentData 的定义搬去了 src/configSchema.ts，跟校验
+// 逻辑放在一起——类型和"什么样的数据算合法"本来就该是同一份说明。
 
 /** content.json 里三个数组按 contentKind 找对应的 key；profile 没有对应数组，调用方不应该传 profile 进来 */
 function contentListKey(kind: 'project' | 'education' | 'experience'): keyof ContentData {
@@ -155,7 +149,7 @@ function contentListKey(kind: 'project' | 'education' | 'experience'): keyof Con
 }
 
 /** config/layout.json 的初始内容，只在 App 的 layoutModules state 惰性初始化时读一次 */
-const initialLayoutModules = (layoutJson as { modules: LayoutModuleConfig[] }).modules
+const initialLayoutModules = normalizeLayout(layoutJson).modules
 
 const canvasConstraints = MODULE_REGISTRY['free-canvas']
 
@@ -308,15 +302,12 @@ function App() {
   // URL 的 search 部分在这个页面的生命周期里不会变（没有客户端路由），
   // 用 useState 的惰性初始化算一次就够，不需要监听 popstate
   const [isEditMode] = useState(getIsEditMode)
-  const [profileData, setProfileData] = useState<ProfileSeed>(() => {
-    const seed = profileSeedJson as ProfileSeed
-    // background 字段是后加的；旧的 profile.json（比如别人早先 fork 时还没有
-    // 这个字段）加载进来会是 undefined，这里兜底成"跟随主题"，避免直接崩掉。
-    // 第四轮把兜底值从写死的白色改成了"跟随主题"——dark 模式下刷一块纯白
-    // 是最刺眼的一种坏情况
-    return { ...seed, background: seed.background ?? { type: 'theme', value: '' } }
-  })
-  const [contentData, setContentData] = useState<ContentData>(() => contentJson as ContentData)
+  // 三份配置全部先过一遍 src/configSchema.ts 的校验/补全（第八轮）：字段
+  // 缺失补默认值、单条数据结构不对就跳过那一条、整份无法解析才回退到内置
+  // 默认值，并在控制台 warn 说清楚哪里出了问题——**任何情况下都不抛异常**。
+  // background 缺失会被 normalizeProfile 兜底成"跟随主题"，不再是写死的白色
+  const [profileData, setProfileData] = useState<ProfileSeed>(() => normalizeProfile(profileSeedJson))
+  const [contentData, setContentData] = useState<ContentData>(() => normalizeContent(contentJson))
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
   // 当前命中的响应式断点，由 <ResponsiveGridLayout> 的 onBreakpointChange 同步。
@@ -366,7 +357,9 @@ function App() {
   const handleExportConfig = () => {
     downloadJsonFile('profile.json', profileData)
     downloadJsonFile('content.json', contentData)
-    downloadJsonFile('layout.json', { modules: layoutModules })
+    // 导出的 layout.json 带上当前结构版本号（第八轮 8-3），这样以后改数据
+    // 结构时，导出的文件本身就带着"我是哪一版"的信息，迁移逻辑有据可依
+    downloadJsonFile('layout.json', { version: CONFIG_VERSION, modules: layoutModules })
   }
 
   /** "更换背景"面板选好颜色/图片时调用：直接写进 profileData，页面背景立即生效，

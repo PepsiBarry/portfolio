@@ -173,6 +173,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // 点击"保存"后短暂反馈成功/失败，2 秒后自动回到默认态（UX_REVIEW.md F12）——
   // 不动 handleSave 里原有的 console.log/localStorage 逻辑，只是叠加一层 UI 状态
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle')
+  /** localStorage 不可用时的提示（第八轮 8-4）。不自动消失——这是需要用户
+   *  真正采取行动（去导出配置）的信息，闪一下就没了等于没说 */
+  const [storageWarning, setStorageWarning] = useState<string | null>(null)
   const saveStatusTimeoutRef = useRef<number | undefined>(undefined)
   const showSaveStatus = (status: 'saved' | 'error') => {
     setSaveStatus(status)
@@ -478,10 +481,21 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       localStorage.setItem(storageKey(moduleId), JSON.stringify(elements))
       showSaveStatus('saved')
     } catch (err) {
-      // 图片会以 base64 存进 content，几张大图就可能超过 localStorage 的容量上限
-      // （一般 5-10MB），这里只做原型验证，暂不处理超限后的降级方案
-      console.warn(`[CanvasModule:${moduleId}] 写入 localStorage 失败（可能超出容量上限）:`, err)
-      showSaveStatus('error')
+      /**
+       * localStorage 写不进去的两种常见原因（第八轮）：
+       *   1. 容量超限——图片以 base64 存进 content，几张大图就能顶到浏览器
+       *      通常 5~10MB 的上限；
+       *   2. 浏览器隐私模式 / 站点存储被禁用，`setItem` 直接抛异常。
+       *
+       * **这两种情况都不该影响正式的持久化链路**：改动已经通过上面的
+       * onSave 上报给 App.tsx 了，"导出配置"照样能导出完整内容，丢的只是
+       * "刷新页面自动恢复"这个便利。所以这里不再显示"保存失败"（那会让人
+       * 以为改动没了、进而重编一遍），而是明确告诉用户发生了什么、该做什么。
+       */
+      console.warn(`[CanvasModule:${moduleId}] 写入 localStorage 失败（容量超限或存储被禁用）:`, err)
+      savedElementsRef.current = elements
+      setIsDirty(false)
+      setStorageWarning('当前环境无法自动保存（存储已满或被浏览器禁用）。改动仍在页面里，请及时点"导出配置"。')
     }
   }
 
@@ -603,6 +617,24 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         isEditMode && isDirty ? 'border-warning' : 'border-line'
       }`}
     >
+      {/* localStorage 不可用的提示（8-4）。不自动消失，也给一个手动关闭的
+          入口——它要求用户去做一件事（导出配置），闪一下就没了等于没说 */}
+      {isEditMode && storageWarning && (
+        <div
+          role="alert"
+          className="flex flex-none items-start gap-2 rounded bg-danger-soft px-2 py-1.5 text-xs text-danger"
+        >
+          <span className="flex-1">{storageWarning}</span>
+          <button
+            type="button"
+            onClick={() => setStorageWarning(null)}
+            className="flex-none px-1 underline"
+            aria-label="关闭这条提示"
+          >
+            知道了
+          </button>
+        </div>
+      )}
       {isEditMode && (
         <CanvasToolbar
           compressionToast={compressionToast}
