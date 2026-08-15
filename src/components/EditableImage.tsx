@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Rect, Image as KonvaImage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { PLACEHOLDER_IMAGE_CONTENT } from '../types'
-import { useTransformable, setStageCursor, useDragTransformHandlers, reportTransformGuides } from './canvasElementHooks'
+import { useTransformable, setStageCursor, useDragTransformHandlers, snapTransformBox } from './canvasElementHooks'
 import { decodeGifFrames, releaseGifFrames, playGifFrames, type GifFrame } from '../gifPlayback'
 import type { EditableElementProps } from './EditableText'
 
@@ -184,8 +184,11 @@ export default function EditableImage({
           keepRatio={element.lockAspectRatio ?? true}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
-            reportTransformGuides(element.id, newBox, elements, stageSize, onInteractionUpdate)
-            return newBox
+            // 锁定比例时不做吸附：吸附会单独改动某一条边，必然破坏宽高比，
+            // 跟"锁定比例"这个用户明确打开的开关直接冲突——两者只能二选一，
+            // 用户既然锁了比例，就以保持比例为准
+            if (element.lockAspectRatio ?? true) return newBox
+            return snapTransformBox(element.id, newBox, elements, stageSize, trRef.current, onInteractionUpdate)
           }}
         />
       )}

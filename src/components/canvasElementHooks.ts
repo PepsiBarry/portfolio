@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type Konva from 'konva'
-import { computeSnap, type Box } from '../alignmentGuides'
+import { computeSnap, computeResizeSnap, type Box, type ResizeAnchor } from '../alignmentGuides'
 import type { CanvasElement } from '../types'
 
 /**
@@ -101,19 +101,43 @@ export function useDragTransformHandlers(
   return { handleDragMove, handleDragEnd, handleTransformEnd }
 }
 
-/** 缩放时的对齐参考线计算+上报，Transformer 的 boundBoxFunc 里调用——只显示
- *  参考线，不强制吸附几何形状（原因见 alignmentGuides.ts 顶部注释），跟拖拽
- *  移动时的吸附行为不同，所以单独一个小函数，不并进 useDragTransformHandlers */
-export function reportTransformGuides(
+/**
+ * 缩放时的吸附 + 参考线上报，在 Transformer 的 boundBoxFunc 里调用。
+ * 返回吸附后的包围盒，调用方直接把它作为 boundBoxFunc 的返回值，Transformer
+ * 就会按吸附后的几何形状缩放（真吸附，不只是画条线）。
+ *
+ * 拿当前拖的是哪个把手：Transformer 实例的 `getActiveAnchor()`。按把手方向
+ * 只调整正在动的那条边、对边保持不动，具体规则见 alignmentGuides.ts 的
+ * computeResizeSnap。拿不到把手名（理论上不会发生，防御一下）时退回"只显示
+ * 参考线不吸附"的老行为。
+ */
+export function snapTransformBox<T extends { x: number; y: number; width: number; height: number }>(
   elementId: string,
-  newBox: { x: number; y: number; width: number; height: number },
+  newBox: T,
   elements: CanvasElement[],
   stageSize: { width: number; height: number },
+  transformer: Konva.Transformer | null,
   onInteractionUpdate: (
     box: Box,
     guides: { verticalGuides: number[]; horizontalGuides: number[] },
   ) => void,
-) {
-  const snap = computeSnap(elementId, newBox, elements, stageSize)
-  onInteractionUpdate(newBox, { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides })
+): T {
+  const anchor = transformer?.getActiveAnchor() as ResizeAnchor | undefined
+  if (!anchor) {
+    const snap = computeSnap(elementId, newBox, elements, stageSize)
+    onInteractionUpdate(newBox, {
+      verticalGuides: snap.verticalGuides,
+      horizontalGuides: snap.horizontalGuides,
+    })
+    return newBox
+  }
+
+  const snapped = computeResizeSnap(elementId, newBox, anchor, elements, stageSize)
+  onInteractionUpdate(
+    { x: snapped.x, y: snapped.y, width: snapped.width, height: snapped.height },
+    { verticalGuides: snapped.verticalGuides, horizontalGuides: snapped.horizontalGuides },
+  )
+  // 用 spread 保留调用方原始 box 上的其它字段（Konva 的 boundBoxFunc 传进来的
+  // box 还带一个 rotation，直接丢掉会导致类型不匹配、也会丢失旋转角度）
+  return { ...newBox, x: snapped.x, y: snapped.y, width: snapped.width, height: snapped.height }
 }

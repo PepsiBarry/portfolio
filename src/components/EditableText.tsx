@@ -3,7 +3,7 @@ import { Rect, Text, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import type { Box } from '../alignmentGuides'
 import type { CanvasElement } from '../types'
-import { useTransformable, setStageCursor, useDragTransformHandlers, reportTransformGuides } from './canvasElementHooks'
+import { useTransformable, setStageCursor, useDragTransformHandlers, snapTransformBox } from './canvasElementHooks'
 
 /**
  * 画布里的文字元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
@@ -111,8 +111,9 @@ export default function EditableText({
           keepRatio={false}
           boundBoxFunc={(oldBox, newBox) => {
             if (newBox.width < 20 || newBox.height < 20) return oldBox
-            reportTransformGuides(element.id, newBox, elements, stageSize, onInteractionUpdate)
-            return newBox
+            // 返回吸附后的包围盒，Transformer 会按它缩放——是真吸附，不只是
+            // 画一条参考线（见 alignmentGuides.ts 的 computeResizeSnap）
+            return snapTransformBox(element.id, newBox, elements, stageSize, trRef.current, onInteractionUpdate)
           }}
         />
       )}
