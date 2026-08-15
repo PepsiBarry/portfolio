@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ModalShell from './ModalShell'
 import {
   buildRotatedCanvas,
   clampBox,
@@ -248,19 +249,30 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
-        <div className="flex min-h-[44px] items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-800">裁切图片</h2>
+    <ModalShell
+      title="裁切图片"
+      onClose={onCancel}
+      footer={
+        <>
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-gray-400 hover:text-gray-600"
+            className="min-h-[44px] rounded border border-gray-400 px-4 py-2 text-sm hover:bg-gray-100"
           >
-            关闭
+            取消
           </button>
-        </div>
-
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={!canConfirm}
+            className="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-40"
+          >
+            确认裁切
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
         {error && <div className="rounded bg-red-50 px-2 py-1 text-xs text-red-600">{error}</div>}
 
         {/* 形状选择 */}
@@ -279,10 +291,15 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
           ))}
         </div>
 
-        {/* 取景区域 + 交互层 */}
-        <div className="flex justify-center">
+        {/* 取景区域 + 交互层。
+            取景框边长固定 CROP_DISPLAY_MAX_SIZE（360px），窄屏上会比面板内容
+            区还宽，所以这里允许横向滚动；对齐用 `safe center` 而不是普通
+            `center`——普通居中在内容溢出时会把超出的部分甩到滚动容器左边、
+            滚都滚不回来，`safe` 关键字的含义正是"放得下就居中，放不下就退回
+            起始对齐"，恰好避开这个坑。 */}
+        <div className="flex overflow-x-auto [justify-content:safe_center]">
           <div
-            className="relative touch-none select-none"
+            className="relative flex-none touch-none select-none"
             style={{ width: displayWidth || 200, height: displayHeight || 200 }}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -356,26 +373,8 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
             />
           </div>
         </div>
-
-        <div className="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[44px] rounded border border-gray-400 px-4 py-2 text-sm hover:bg-gray-100"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={!canConfirm}
-            className="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-40"
-          >
-            确认裁切
-          </button>
-        </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }
 
