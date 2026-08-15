@@ -641,6 +641,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           onAddText={handleAddText}
           onAddImage={handleAddImage}
           selectedElement={selectedElement}
+          onChangeAlt={(alt) =>
+            // 逐字符输入合并成一条历史，跟改文字内容是同一个处理方式
+            selectedElement && handleChange(selectedElement.id, { alt }, `edit-alt:${selectedElement.id}`)
+          }
           onChangeLockAspectRatio={(locked) =>
             selectedElement && handleChange(selectedElement.id, { lockAspectRatio: locked })
           }
@@ -663,6 +667,26 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         注释）。编辑覆盖层也放在这层里面，坐标系继续跟 Stage 内部坐标 1:1
         对齐，缩放会跟着父级一起生效，不需要额外换算。
       */}
+      {/*
+        画布内容的文字替代（第九轮 9-6）。
+
+        Konva 把整个模块画成一张位图——对读屏软件、搜索引擎、以及任何不
+        执行 canvas 的抓取器来说，这里是**完全空白**的。作品集恰恰是最需要
+        被读到的那类内容（HR 可能用读屏工具，搜索引擎收录也全靠这个），
+        所以把画布里的文字元素内容和图片的 alt 依次输出成一段视觉上不可见、
+        但读屏软件能正常读到的文本。
+
+        按 zIndex 之外的**视觉顺序**（先上后下、同高再从左到右）排列，
+        读出来的顺序才跟看到的一致；用 zIndex 排会变成"按层级"读，跟阅读
+        顺序没有关系。
+      */}
+      <div className="sr-only">
+        {[...elements]
+          .sort((a, b) => a.y - b.y || a.x - b.x)
+          .map((el) => (el.type === 'text' ? el.content : el.alt))
+          .filter((text): text is string => !!text && text.trim().length > 0)
+          .join('。')}
+      </div>
       <div
         ref={canvasAreaRef}
         className="relative w-full min-w-0"

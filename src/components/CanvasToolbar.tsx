@@ -12,6 +12,8 @@ interface CanvasToolbarProps {
   /** 当前选中的元素；只有选中图片时才显示"锁定比例"这一行 */
   selectedElement: CanvasElement | null
   onChangeLockAspectRatio: (locked: boolean) => void
+  /** 修改选中图片的替代文本（第九轮 9-6） */
+  onChangeAlt: (alt: string) => void
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
@@ -24,6 +26,7 @@ export default function CanvasToolbar({
   onAddImage,
   selectedElement,
   onChangeLockAspectRatio,
+  onChangeAlt,
   onUndo,
   onRedo,
   canUndo,
@@ -81,15 +84,30 @@ export default function CanvasToolbar({
       {/* 只对当前选中的图片元素生效；文字框不需要这个选项，选中文字时这里不显示任何东西。
           min-h-[44px] + 整个 label 可点击（不止原生 checkbox 那一小块）扩大触控区域 */}
       {selectedElement?.type === 'image' && (
-        <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-ink-soft">
-          <input
-            type="checkbox"
-            checked={selectedElement.lockAspectRatio ?? true}
-            onChange={(e) => onChangeLockAspectRatio(e.target.checked)}
-            className="h-4 w-4"
-          />
-          锁定比例（缩放图片时保持宽高比）
-        </label>
+        <>
+          <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-ink-soft">
+            <input
+              type="checkbox"
+              checked={selectedElement.lockAspectRatio ?? true}
+              onChange={(e) => onChangeLockAspectRatio(e.target.checked)}
+              className="h-4 w-4"
+            />
+            锁定比例（缩放图片时保持宽高比）
+          </label>
+          {/* 图片替代文本（第九轮 9-6）。Konva 画出来的画布对读屏软件和搜索
+              引擎都是一片空白位图，填了这里，访客模式才会有对应的文字替代
+              （见 CanvasModule 里那段 .sr-only 的说明） */}
+          <label className="flex min-h-[44px] flex-none items-center gap-1.5 text-xs text-ink-soft">
+            <span className="flex-none">图片描述</span>
+            <input
+              type="text"
+              value={selectedElement.alt ?? ''}
+              onChange={(e) => onChangeAlt(e.target.value)}
+              placeholder="给读屏软件看的一句话，比如：项目首页截图"
+              className="min-w-0 flex-1 rounded border border-line px-1.5 py-1 text-xs text-ink placeholder:text-ink-muted"
+            />
+          </label>
+        </>
       )}
     </>
   )

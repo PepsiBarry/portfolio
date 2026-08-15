@@ -228,6 +228,7 @@ export function normalizeCanvasElements(raw: unknown, where: string): CanvasElem
       zIndex: num(item.zIndex, index),
       fontSize: typeof item.fontSize === 'number' ? item.fontSize : undefined,
       lockAspectRatio: typeof item.lockAspectRatio === 'boolean' ? item.lockAspectRatio : undefined,
+      alt: typeof item.alt === 'string' ? item.alt : undefined,
       // color 是可选的"用户显式指定过颜色"标记，不存在就保持不存在
       // （见 src/canvasTheme.ts 的 resolveTextFill）
       color: typeof item.color === 'string' ? item.color : undefined,

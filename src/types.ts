@@ -41,6 +41,15 @@ export interface CanvasElement {
   color?: string
   /** 仅 image 类型使用，缩放时是否强制保持宽高比 */
   lockAspectRatio?: boolean
+  /**
+   * 仅 image 类型使用，图片的替代文本（第九轮 9-6）。
+   *
+   * Konva 把整个画布画成一张位图，读屏软件和搜索引擎看到的是一片空白——
+   * 画布里的文字和图片对它们来说完全不存在。CanvasModule 会用每个元素的
+   * 文字内容和这个 alt 生成一段 `.sr-only` 的文字替代挂在模块里，这个字段
+   * 是图片那一半的来源。可选，没填就不会为这张图输出描述。
+   */
+  alt?: string
 }
 
 /** image 元素尚未被赋予真实图片时，content 字段的占位值 */

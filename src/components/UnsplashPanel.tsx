@@ -135,17 +135,29 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
         className="min-h-[44px] w-full rounded border border-line px-2 py-1 text-xs placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
 
-      {/* 状态 2：加载中（首屏） */}
-      {status === 'loading' && <p className="py-3 text-center text-xs text-ink-soft">搜索中…</p>}
+      {/* 加载中 / 无结果 这类"状态变了但视觉变化很小"的信息包在 aria-live
+          区域里（第九轮 9-4），读屏软件才会在状态变化时主动播报——否则
+          用户敲完关键词只能盲等，不知道到底在搜还是搜完了 */}
+      <div aria-live="polite" aria-atomic="true">
+        {/* 状态 2：加载中（首屏） */}
+        {status === 'loading' && <p className="py-3 text-center text-xs text-ink-soft">搜索中…</p>}
 
-      {/* 状态 5：请求失败 */}
+        {/* 状态 4：无结果 */}
+        {status === 'loaded' && photos.length === 0 && (
+          <p className="py-3 text-center text-xs text-ink-soft">没有找到相关图片，换个关键词试试。</p>
+        )}
+
+        {/* 状态 3 的可读播报：网格本身是图片，读屏软件读不出"有多少张" */}
+        {status === 'loaded' && photos.length > 0 && (
+          <p className="sr-only">找到 {photos.length} 张图片</p>
+        )}
+      </div>
+
+      {/* 状态 5：请求失败。role="alert" 而不是 polite——出错要立刻打断播报 */}
       {status === 'error' && (
-        <div className="rounded bg-danger-soft px-2 py-1.5 text-xs leading-relaxed text-danger">{errorText}</div>
-      )}
-
-      {/* 状态 4：无结果 */}
-      {status === 'loaded' && photos.length === 0 && (
-        <p className="py-3 text-center text-xs text-ink-soft">没有找到相关图片，换个关键词试试。</p>
+        <div role="alert" className="rounded bg-danger-soft px-2 py-1.5 text-xs leading-relaxed text-danger">
+          {errorText}
+        </div>
       )}
 
       {/* 初始态：还没输入关键词 */}

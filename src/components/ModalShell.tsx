@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
+import { useDialogA11y } from '../useDialogA11y'
 
 /**
  * 全站弹层的共用外壳（第一轮新增）。
@@ -31,14 +32,31 @@ interface ModalShellProps {
 }
 
 export default function ModalShell({ title, onClose, children, footer, widthClass = 'max-w-lg' }: ModalShellProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  // 焦点移入 / Esc 关闭 / Tab 循环 / 关闭后焦点还给触发按钮（第九轮）
+  useDialogA11y(panelRef, onClose)
+
   return (
     <div className="overlay-scrim">
-      <div className={`overlay-panel w-full ${widthClass} rounded-lg bg-surface shadow-xl`}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        // 面板里一个可聚焦元素都没有时，焦点落到面板本身；-1 表示"能用代码
+        // 聚焦但不进入 Tab 序列"
+        tabIndex={-1}
+        className={`overlay-panel w-full ${widthClass} rounded-lg bg-surface shadow-xl`}
+      >
         <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-line px-4 py-2">
-          <h2 className="text-sm font-semibold text-ink">{title}</h2>
+          <h2 id={titleId} className="text-sm font-semibold text-ink">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭面板"
             className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-ink-muted hover:text-ink"
           >
             关闭
@@ -74,15 +92,28 @@ export function PopoverShell({
   children: ReactNode
   widthClass?: string
 }) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  // 下拉面板同样支持 Esc 关闭和"关闭后焦点还给触发按钮"，但**不做焦点陷阱**：
+  // 它是挂在按钮下方的内联展开区域，不是模态框，把焦点锁死在里面不符合预期
+  useDialogA11y(panelRef, onClose, false)
+
   return (
     <div
+      ref={panelRef}
+      role="dialog"
+      aria-labelledby={titleId}
+      tabIndex={-1}
       className={`popover-panel absolute right-0 top-full z-50 mt-2 ${widthClass} max-w-[calc(100vw-1.5rem)] rounded-lg border border-line bg-surface shadow-lg`}
     >
       <div className="overlay-head flex min-h-[44px] items-center justify-between gap-2 border-b border-line px-3 py-1.5">
-        <span className="text-xs font-medium text-ink">{title}</span>
+        <span id={titleId} className="text-xs font-medium text-ink">
+          {title}
+        </span>
         <button
           type="button"
           onClick={onClose}
+          aria-label="关闭面板"
           className="min-h-[44px] min-w-[44px] px-2 py-2 text-xs text-ink-muted hover:text-ink"
         >
           关闭

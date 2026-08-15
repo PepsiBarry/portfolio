@@ -406,6 +406,9 @@ function App() {
                 <button
                   type="button"
                   onClick={() => setShowBackgroundPicker((prev) => !prev)}
+                  // aria-expanded 让读屏软件知道这个按钮控制着一块可展开区域、
+                  // 以及它现在是开还是关（第九轮 9-4）
+                  aria-expanded={showBackgroundPicker}
                   className="min-h-[44px] rounded border border-line-strong bg-surface px-3 py-2 text-sm text-ink hover:bg-elevated"
                 >
                   🎨 更换背景
