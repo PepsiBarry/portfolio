@@ -25,6 +25,10 @@ then export three JSON files and commit them. The `/src` directory stays untouch
 ## Features
 
 **Editing**
+- Keyboard shortcuts for everything: undo/redo, copy/paste/duplicate, select all,
+  arrow-key nudging (1px, or 10px with Shift), `Ctrl+S` to export — press `?` for
+  the full list. All of them stand down automatically while you are typing in a
+  text field
 - Free-form canvas per module — drag, resize, and layer text and image elements
 - Smart alignment guides with real snapping, on both move **and** resize
 - Undo/redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`) with a 50-step history
@@ -40,12 +44,28 @@ then export three JSON files and commit them. The `/src` directory stays untouch
   [Known limitations](#known-limitations))
 
 **Presentation**
-- Backgrounds: solid colour, image, six code-generated animated presets, an
+- Backgrounds: theme-following, solid colour, image, six code-generated animated presets, an
   uploaded video/GIF, or a photo searched from Unsplash
   (see [Unsplash integration](#unsplash-integration))
 - Animated backgrounds respect `prefers-reduced-motion` and pause when the tab is hidden
 - Responsive across phone / tablet / desktop by scaling each canvas proportionally
-  rather than re-flowing individual elements
+  rather than re-flowing individual elements. Phones get a plain vertical stack
+  instead of the grid — simpler and impossible to get wrong
+- **Dark mode**, three-state (system / light / dark), with no flash of white on
+  reload. Every colour comes from one set of semantic CSS tokens; contrast ratios
+  are computed, not eyeballed (see `src/contrast.ts`)
+- Accessible by default: visible focus rings, focus trapping and restoration in
+  dialogs, `prefers-reduced-motion` support, and a screen-reader text alternative
+  for canvas content — which is otherwise an opaque bitmap to assistive tech and
+  search engines alike
+
+**Resilience**
+- A top-level error boundary, so a component crash shows a real page with a
+  refresh button instead of a blank screen
+- Config files are validated and repaired on load: missing fields get defaults,
+  one broken module is skipped rather than taking down the other six, and a
+  totally unparseable file falls back to built-in defaults with a console warning
+- `layout.json` carries a `version` field with a migration path for older files
 
 ## Tech stack
 
@@ -151,8 +171,17 @@ and is often quicker for a first pass right after forking.
 serves static files — GitHub Pages, Netlify, Vercel, Cloudflare Pages, or your own
 nginx. No server-side runtime is required.
 
-If you deploy under a sub-path (e.g. GitHub Pages project sites), set Vite's
-[`base`](https://vite.dev/config/shared-options.html#base) option accordingly.
+If you deploy under a sub-path (e.g. GitHub Pages project sites), pass the base
+path at build time — no code change needed:
+
+```bash
+BASE_PATH=/your-repo-name/ npm run build
+```
+
+Full instructions — nginx config, cache headers, HTTPS, and the two things you
+**must** do after deploying — are in [docs/DEPLOY.md](docs/DEPLOY.md) (written in
+Chinese). A manual verification checklist lives in
+[docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
 
 ## Known limitations
 
