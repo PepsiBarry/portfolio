@@ -57,7 +57,12 @@ export default function GridCanvasModule({
           isDraggable={false}），去掉 ⠿ 图标和 cursor-move，避免视觉上暗示
           "这个能拖"这个实际不存在的能力 */}
       <div
-        className={`grid-drag-handle flex-none select-none border-b border-line bg-elevated px-2 py-1 text-xs text-ink-soft ${
+        // 标签条文字用 text-ink（主文字色）而不是 text-ink-soft（次要文字色）：
+        // 它是这个模块的标题——访客靠它知道"这块是项目还是教育经历"，不是
+        // 装饰性的辅助说明。真机复测时反馈 dark 模式下这行字偏暗不易读；
+        // 实测 text-ink-soft 在这里是 6.78:1（其实已经过了 4.5:1 的线），
+        // 换成 text-ink 之后 12.29:1，作为标题也更合适。
+        className={`grid-drag-handle flex-none select-none border-b border-line bg-elevated px-2 py-1 text-xs text-ink ${
           isEditMode ? 'cursor-move' : ''
         }`}
       >

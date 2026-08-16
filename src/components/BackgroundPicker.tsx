@@ -161,6 +161,17 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
           >
             🌗 跟随主题
           </button>
+          {/* 选了固定颜色之后给一句明确提示。真机复测踩过这个坑：config 里
+              留着早于主题功能的 `#f5f5f5`，切到 dark 模式后卡片全变深色、
+              页面底色却还是浅灰，模块间隙全是亮条，看起来像功能坏了。
+              固定颜色不跟随主题是有意的（那是用户内容），但**不告诉用户**
+              就是设计缺陷——所以这里把代价说清楚 */}
+          {background.type === 'color' && (
+            <p className="w-full text-[11px] leading-relaxed text-ink-muted">
+              固定颜色不会跟随深浅色主题。如果你会用到深色模式，建议选「跟随主题」，
+              否则深色模式下页面底色仍是这个颜色。
+            </p>
+          )}
           {PRESET_COLORS.map((color) => (
             <button
               key={color}

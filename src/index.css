@@ -32,7 +32,13 @@
 
   --bg-page: #f1f2f4;
   --bg-surface: #ffffff;
-  --bg-elevated: #ffffff;
+  /* 原来这里跟 --bg-surface 一样是纯白，等于"抬升层"在浅色模式下根本不存在：
+     按钮的 hover:bg-elevated 压在白色面板上**完全看不出变化**，模块标签条
+     也跟卡片糊成一片（只靠一条下边框分隔）。给一个比面板略深的灰，浅色和
+     深色两边才有同样的三层结构。
+     命名上"elevated"在浅色模式下其实是"略暗"——这跟主流设计系统一致：
+     浅色模式靠阴影表达抬升，靠略深的底色表达"另一块区域"。 */
+  --bg-elevated: #f3f4f6;
 
   --text-primary: #1f2937;
   --text-secondary: #4b5563;
@@ -184,10 +190,16 @@
   }
 }
 
-/* 页面底色。给 body 而不是只给 App 容器，是为了让"内容不满一屏时下方
-   露出的那块区域"也是主题色，不会露出浏览器默认的白 */
+/* 页面底色。`html` 和 `body` 都给，不只给 App 容器：
+   - body 负责"内容不满一屏时下方露出的那块区域"；
+   - html 负责移动端橡皮筋回弹（overscroll）时露出的那一小条——那块区域
+     取的是 html 的背景，body 的管不到，不设的话 dark 模式下往下拽会闪出
+     一条白边。 */
+html,
 body {
   background-color: var(--bg-page);
+}
+body {
   color: var(--text-primary);
 }
 

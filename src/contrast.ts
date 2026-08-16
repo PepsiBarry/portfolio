@@ -136,6 +136,14 @@ const AUDIT_PAIRS: AuditPair[] = [
   { name: '正文（抬升层上）', fg: '--text-primary', bg: '--bg-elevated' },
   { name: '次要文字（面板上）', fg: '--text-secondary', bg: '--bg-surface' },
   { name: '次要文字（页面上）', fg: '--text-secondary', bg: '--bg-page' },
+  // 下面这一组是第五轮那张表**整个漏掉**的：当时把 --bg-elevated 只跟
+  // --text-primary 配了一次就过了，而实际用到抬升层的地方（模块标签条、
+  // 悬停态按钮、提示条）大量用的是次要/禁用文字色。真机复测反馈"模块标签
+  // 文字偏暗"才发现这个缺口——不是某一条算错了，是有一整层没进表。
+  { name: '次要文字（抬升层上）', fg: '--text-secondary', bg: '--bg-elevated' },
+  { name: '禁用文字（抬升层上）', fg: '--text-disabled', bg: '--bg-elevated', exempt: 'WCAG 1.4.3 明确豁免失效控件的文字' },
+  { name: '强调色文字（抬升层上）', fg: '--accent', bg: '--bg-elevated' },
+  { name: '控件边框（抬升层上）', fg: '--border-strong', bg: '--bg-elevated', nonText: true },
   {
     name: '禁用文字（面板上）',
     fg: '--text-disabled',

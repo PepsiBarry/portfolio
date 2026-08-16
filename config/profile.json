@@ -10,8 +10,8 @@
     "linkedin": ""
   },
   "background": {
-    "type": "color",
-    "value": "#f5f5f5"
+    "type": "theme",
+    "value": ""
   },
   "canvasElements": null
 }
