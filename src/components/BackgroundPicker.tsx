@@ -3,6 +3,8 @@ import { processImageFile, formatBytes } from '../imageProcessing'
 import { processBackgroundMediaFile } from '../backgroundMedia'
 import { ANIMATED_BACKGROUND_PRESETS } from '../backgroundPresets'
 import { PopoverShell } from './ModalShell'
+import type { UnsplashPhoto } from '../unsplash'
+import type { UnsplashFavorite } from '../unsplashFavorites'
 
 /**
  * 裁切面板和在线图库这两块都懒加载（第七轮）：它们只有在用户真的点进
@@ -57,10 +59,29 @@ interface BackgroundPickerProps {
   /** 模块卡片透明度/毛玻璃设置（全局外观，不属于任何一种背景类型） */
   appearance: ModuleAppearance
   onAppearanceChange: (appearance: ModuleAppearance) => void
+  /** 壁纸收藏（App 持有），透传给 UnsplashPanel */
+  favorites: UnsplashFavorite[]
+  onToggleFavorite: (photo: UnsplashPhoto) => void
+  onRemoveFavorite: (id: string) => void
+  onSelectFavorite: (favorite: UnsplashFavorite) => void
+  favoriteNotice: string | null
+  onDismissFavoriteNotice: () => void
   onClose: () => void
 }
 
-export default function BackgroundPicker({ background, onChange, appearance, onAppearanceChange, onClose }: BackgroundPickerProps) {
+export default function BackgroundPicker({
+  background,
+  onChange,
+  appearance,
+  onAppearanceChange,
+  favorites,
+  onToggleFavorite,
+  onRemoveFavorite,
+  onSelectFavorite,
+  favoriteNotice,
+  onDismissFavoriteNotice,
+  onClose,
+}: BackgroundPickerProps) {
   // 打开面板时默认停在跟当前背景类型一致的 tab，而不是总是回到"纯色"——
   // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab。
   // "跟随主题"没有自己的 tab（它是"纯色"tab 里的第一个选项），所以映射到 color
@@ -327,6 +348,12 @@ export default function BackgroundPicker({ background, onChange, appearance, onA
           )}
           <Suspense fallback={<p className="py-3 text-center text-xs text-ink-soft">正在加载在线图库…</p>}>
           <UnsplashPanel
+            favorites={favorites}
+            onToggleFavorite={onToggleFavorite}
+            onRemoveFavorite={onRemoveFavorite}
+            onSelectFavorite={onSelectFavorite}
+            favoriteNotice={favoriteNotice}
+            onDismissNotice={onDismissFavoriteNotice}
             selectedPhotoId={background.type === 'unsplash' ? background.unsplash?.id : undefined}
             onSelect={(photo) =>
               // 存的是远程 URL 而不是 base64——Unsplash 要求直接 hotlink，

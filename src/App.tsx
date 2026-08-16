@@ -31,6 +31,16 @@ import type {
   ProfileSeed,
 } from './types'
 import { DEFAULT_MODULE_APPEARANCE, LOW_OPACITY_THRESHOLD, MIN_MODULE_OPACITY } from './types'
+import type { UnsplashPhoto } from './unsplash'
+import {
+  MAX_FAVORITES,
+  loadFavorites,
+  mergeFavorites,
+  normalizeFavorites,
+  photoToFavorite,
+  saveFavorites,
+  type UnsplashFavorite,
+} from './unsplashFavorites'
 
 /**
  * 按 config/layout.json 渲染全部模块实例：1 个人信息 + 4 项目 + 1 教育 +
@@ -315,6 +325,42 @@ function App() {
   const [showShortcutHelp, setShowShortcutHelp] = useState(false)
   /** 模块卡片透明度/毛玻璃（全局外观设置，存进 profile.json 跟着导出） */
   const moduleAppearance = profileData.moduleAppearance ?? DEFAULT_MODULE_APPEARANCE
+
+  /**
+   * 壁纸收藏。两个来源做并集：localStorage（本机随手收的）+ profile.json
+   * （跟着配置导出/导入的）。localStorage 排在前面，本机新收的更靠前。
+   *
+   * 之所以两边都存：收藏本质是"这台机器上的浏览偏好"，每收一张就要走一遍
+   * "导出配置 → 替换文件 → commit"太重；但只存 localStorage 的话换电脑或者
+   * 清缓存就全没了。两条路都留着，代价只是初始化时合并一次。
+   */
+  const [favorites, setFavorites] = useState<UnsplashFavorite[]>(() =>
+    mergeFavorites(loadFavorites(), normalizeFavorites(profileData.unsplashFavorites)),
+  )
+  /** 收藏相关的提示（超上限 / localStorage 写失败），不自动消失 */
+  const [favoriteNotice, setFavoriteNotice] = useState<string | null>(null)
+
+  /** 写回 state + localStorage；写失败按第八轮的方式降级提示，不崩 */
+  const commitFavorites = (next: UnsplashFavorite[]) => {
+    setFavorites(next)
+    if (!saveFavorites(next)) {
+      setFavoriteNotice('当前环境无法保存收藏（存储已满或被浏览器禁用）。本次收藏在这个页面里仍然可用，请及时"导出配置"带走。')
+    }
+  }
+
+  const handleToggleFavorite = (photo: UnsplashPhoto) => {
+    const exists = favorites.some((f) => f.id === photo.id)
+    if (exists) {
+      commitFavorites(favorites.filter((f) => f.id !== photo.id))
+      return
+    }
+    if (favorites.length >= MAX_FAVORITES) {
+      setFavoriteNotice(`收藏已达上限 ${MAX_FAVORITES} 张，请先在"收藏"里删掉一些再收藏新的。`)
+      return
+    }
+    setFavoriteNotice(null)
+    commitFavorites([photoToFavorite(photo), ...favorites])
+  }
   // 当前命中的响应式断点，由 <ResponsiveGridLayout> 的 onBreakpointChange 同步。
   // 只有桌面断点（lg）允许拖拽/缩放网格模块、也只有这个断点的改动会写回
   // layoutModules（进而影响"导出配置"的结果）——原因见 buildStackedLayout
@@ -360,7 +406,8 @@ function App() {
   }
 
   const handleExportConfig = () => {
-    downloadJsonFile('profile.json', profileData)
+    // 收藏跟着 profile.json 一起导出，这样换电脑/重新部署之后不会丢
+    downloadJsonFile('profile.json', { ...profileData, unsplashFavorites: favorites })
     downloadJsonFile('content.json', contentData)
     // 导出的 layout.json 带上当前结构版本号（第八轮 8-3），这样以后改数据
     // 结构时，导出的文件本身就带着"我是哪一版"的信息，迁移逻辑有据可依
@@ -478,6 +525,32 @@ function App() {
                     onChange={handleBackgroundChange}
                     appearance={moduleAppearance}
                     onAppearanceChange={(next) => setProfileData((prev) => ({ ...prev, moduleAppearance: next }))}
+                    favorites={favorites}
+                    onToggleFavorite={handleToggleFavorite}
+                    onRemoveFavorite={(id) => commitFavorites(favorites.filter((f) => f.id !== id))}
+                    onSelectFavorite={(fav) =>
+                      // 从收藏应用为背景：署名信息照常带上（合规），
+                      // rawUrl 也带上，这样在新设备上仍然能按屏幕重新生成尺寸。
+                      // 注意这里**不**调 trackDownload——收藏项没有
+                      // download_location（收藏时故意没存），而且上报应该
+                      // 发生在"从搜索结果选用"那一次，不该因为反复从收藏里
+                      // 切换背景就重复上报，那会虚增摄影师的下载量
+                      handleBackgroundChange({
+                        type: 'unsplash',
+                        value: fav.regularUrl || fav.rawUrl,
+                        unsplash: {
+                          id: fav.id,
+                          rawUrl: fav.rawUrl || undefined,
+                          thumbUrl: fav.thumbUrl,
+                          photographerName: fav.photographerName,
+                          photographerUrl: fav.photographerUrl,
+                          alt: fav.alt,
+                          dim: profileData.background.type === 'unsplash' ? profileData.background.unsplash?.dim : undefined,
+                        },
+                      })
+                    }
+                    favoriteNotice={favoriteNotice}
+                    onDismissFavoriteNotice={() => setFavoriteNotice(null)}
                     onClose={() => setShowBackgroundPicker(false)}
                   />
                 )}

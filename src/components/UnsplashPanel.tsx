@@ -7,6 +7,7 @@ import {
   trackDownload,
   type UnsplashPhoto,
 } from '../unsplash'
+import { MAX_FAVORITES, type UnsplashFavorite } from '../unsplashFavorites'
 
 /**
  * "更换背景 -> 在线图库" tab 的界面（第三轮）。API 相关的逻辑全部在
@@ -27,13 +28,63 @@ interface UnsplashPanelProps {
   /** 当前背景如果就是某张 Unsplash 图，用它的 id 高亮选中态 */
   selectedPhotoId?: string
   onSelect: (photo: UnsplashPhoto) => void
+  /** 收藏列表（App 持有，localStorage + 配置文件的并集） */
+  favorites: UnsplashFavorite[]
+  onToggleFavorite: (photo: UnsplashPhoto) => void
+  onRemoveFavorite: (id: string) => void
+  /** 从收藏里选一张应用为背景 */
+  onSelectFavorite: (favorite: UnsplashFavorite) => void
+  /** localStorage 写失败 / 超出数量上限时的提示，由 App 传下来 */
+  favoriteNotice?: string | null
+  onDismissNotice?: () => void
+}
+
+/** 收藏按钮：叠在缩略图右上角。已收藏用实心心形 + 强调色描边，一眼能区分 */
+function FavoriteToggle({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean
+  onClick: (e: React.MouseEvent) => void
+  label: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      // 固定深色半透明底 + 白/红图标：它压在**用户任选的照片**上，
+      // 跟主题无关（同 UnsplashAttribution 的例外理由）
+      className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/45 text-sm leading-none backdrop-blur-sm transition-transform hover:scale-110"
+    >
+      <span aria-hidden="true" className={active ? 'text-red-400' : 'text-white/80'}>
+        {active ? '♥' : '♡'}
+      </span>
+    </button>
+  )
 }
 
 type Status = 'idle' | 'loading' | 'loaded' | 'error'
 
 const DEBOUNCE_MS = 500
 
-export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPanelProps) {
+export default function UnsplashPanel({
+  selectedPhotoId,
+  onSelect,
+  favorites,
+  onToggleFavorite,
+  onRemoveFavorite,
+  onSelectFavorite,
+  favoriteNotice,
+  onDismissNotice,
+}: UnsplashPanelProps) {
+  /** 搜索 / 收藏 两段切换。收藏是本地数据，不需要 key 也能看，所以这个
+   *  切换放在"未配置 key"的提示**之前**判断——没 key 的人照样能用收藏 */
+  const [section, setSection] = useState<'search' | 'favorites'>('search')
+  const favoriteIds = new Set(favorites.map((f) => f.id))
   const [query, setQuery] = useState('')
   const [photos, setPhotos] = useState<UnsplashPhoto[]>([])
   const [status, setStatus] = useState<Status>('idle')
@@ -97,9 +148,110 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
     onSelect(photo)
   }
 
+  /** 搜索/收藏两段切换条 + 收藏相关的提示，两个分支都要显示，所以抽出来 */
+  const sectionTabs = (
+    <>
+      <div className="mb-2 flex gap-1 rounded border border-line p-0.5 text-xs">
+        {(
+          [
+            ['search', '搜索'],
+            ['favorites', `收藏${favorites.length ? `（${favorites.length}）` : ''}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSection(id)}
+            aria-pressed={section === id}
+            className={`min-h-[36px] flex-1 rounded px-2 py-1 ${
+              section === id ? 'bg-accent text-accent-ink' : 'text-ink-soft hover:bg-elevated'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {favoriteNotice && (
+        <div role="alert" className="mb-2 flex items-start gap-2 rounded bg-danger-soft px-2 py-1.5 text-xs text-danger">
+          <span className="flex-1">{favoriteNotice}</span>
+          {onDismissNotice && (
+            <button type="button" onClick={onDismissNotice} className="flex-none px-1 underline" aria-label="关闭提示">
+              知道了
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  /** 收藏列表。空状态引导去搜索；每项可取消收藏（二次确认） */
+  const favoritesView = (
+    <div className="space-y-2">
+      {favorites.length === 0 ? (
+        <p className="py-4 text-center text-xs leading-relaxed text-ink-muted">
+          还没有收藏任何壁纸。
+          <br />
+          去"搜索"里找到喜欢的图，点缩略图右上角的 ♡ 就能收藏。
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-1.5">
+            {favorites.map((fav) => (
+              <div key={fav.id} className="relative">
+                <button
+                  type="button"
+                  onClick={() => onSelectFavorite(fav)}
+                  title={`${fav.alt || '收藏的壁纸'} — Photo by ${fav.photographerName}`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded border-2 ${
+                    selectedPhotoId === fav.id ? 'border-accent' : 'border-transparent hover:border-line-strong'
+                  }`}
+                >
+                  <img
+                    src={fav.thumbUrl}
+                    alt={fav.alt || `${fav.photographerName} 的作品`}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+                <FavoriteToggle
+                  active
+                  label={`取消收藏 ${fav.photographerName} 的这张图`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    // 二次确认：收藏是用户攒出来的，误删一张就要重新搜一遍
+                    if (window.confirm(`取消收藏这张图？（Photo by ${fav.photographerName}）`)) {
+                      onRemoveFavorite(fav.id)
+                    }
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            收藏保存在本机浏览器里，同时会跟着"导出配置"一起带走，换电脑重新部署后不会丢。
+            上限 {MAX_FAVORITES} 张。
+          </p>
+        </>
+      )}
+    </div>
+  )
+
+  // 收藏是纯本地数据，**没有 key 也能看**，所以这个分支要排在
+  // "未配置 key"的提示之前
+  if (section === 'favorites') {
+    return (
+      <div>
+        {sectionTabs}
+        {favoritesView}
+      </div>
+    )
+  }
+
   /* --- 状态 1：未配置 key。降级路径，必须不崩溃、给出申请地址 --- */
   if (!keyConfigured) {
     return (
+      <div>
+        {sectionTabs}
       <div className="space-y-2 text-xs text-ink-soft">
         <p className="font-medium text-ink">还没有配置 Unsplash Access Key</p>
         <p className="leading-relaxed">
@@ -119,6 +271,7 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
           </a>
         </p>
         <p className="text-ink-muted">不配置也不影响其它几种背景的使用。</p>
+        </div>
       </div>
     )
   }
@@ -127,6 +280,7 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
 
   return (
     <div className="space-y-2">
+      {sectionTabs}
       <input
         type="search"
         value={query}
@@ -169,24 +323,42 @@ export default function UnsplashPanel({ selectedPhotoId, onSelect }: UnsplashPan
       {photos.length > 0 && (
         <div className="grid grid-cols-3 gap-1.5">
           {photos.map((photo) => (
-            <button
-              key={photo.id}
-              type="button"
-              onClick={() => handleSelect(photo)}
-              title={photo.alt || `Photo by ${photo.photographerName}`}
-              className={`relative aspect-square overflow-hidden rounded border-2 ${
-                selectedPhotoId === photo.id ? 'border-accent' : 'border-transparent hover:border-line-strong'
-              }`}
-              // 缩略图加载前先铺 Unsplash 返回的主色调，避免一格格白块闪一下
-              style={{ backgroundColor: photo.color }}
-            >
-              <img
-                src={photo.thumbUrl}
-                alt={photo.alt || `${photo.photographerName} 的作品`}
-                loading="lazy"
-                className="h-full w-full object-cover"
+            // 收藏按钮不能嵌在选图按钮里面（button 套 button 是非法 HTML，
+            // 而且点收藏会连带触发换背景），所以外面包一层 div
+            <div key={photo.id} className="relative">
+              <button
+                type="button"
+                onClick={() => handleSelect(photo)}
+                title={photo.alt || `Photo by ${photo.photographerName}`}
+                className={`relative block aspect-square w-full overflow-hidden rounded border-2 ${
+                  selectedPhotoId === photo.id ? 'border-accent' : 'border-transparent hover:border-line-strong'
+                }`}
+                // 缩略图加载前先铺 Unsplash 返回的主色调，避免一格格白块闪一下
+                style={{ backgroundColor: photo.color }}
+              >
+                <img
+                  src={photo.thumbUrl}
+                  alt={photo.alt || `${photo.photographerName} 的作品`}
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+              </button>
+              <FavoriteToggle
+                active={favoriteIds.has(photo.id)}
+                label={
+                  favoriteIds.has(photo.id)
+                    ? `取消收藏 ${photo.photographerName} 的这张图`
+                    : `收藏 ${photo.photographerName} 的这张图`
+                }
+                onClick={(e) => {
+                  e.stopPropagation()
+                  // 注意：收藏**不**触发 download_location 上报——上报的是
+                  // "实际使用"，收藏只是记下来待会儿可能用（见
+                  // unsplashFavorites.ts 顶部注释）
+                  onToggleFavorite(photo)
+                }}
               />
-            </button>
+            </div>
           ))}
         </div>
       )}

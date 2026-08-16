@@ -165,6 +165,22 @@ export interface ProfileSeed {
   background: ProfileBackground
   /** 模块卡片的透明度/毛玻璃设置。可选，缺失时用 DEFAULT_MODULE_APPEARANCE */
   moduleAppearance?: ModuleAppearance
+  /**
+   * 收藏的 Unsplash 壁纸。主存储是 localStorage（换背景是本机偏好，不该每次
+   * 都走"导出→替换文件→commit"那条重链路），这里再存一份是为了跟着配置
+   * 导出/导入——换电脑或重新部署之后收藏不丢。两份在 App 里做并集。
+   * 类型用结构化字面量而不是 import UnsplashFavorite，避免 types.ts 反向
+   * 依赖 unsplashFavorites.ts（那边已经 import 了 unsplash.ts）。
+   */
+  unsplashFavorites?: {
+    id: string
+    rawUrl: string
+    regularUrl: string
+    thumbUrl: string
+    photographerName: string
+    photographerUrl: string
+    alt?: string
+  }[]
   /** 首次创建（未保存过）时为 null，此时由模板生成初始画布元素 */
   canvasElements: CanvasElement[] | null
 }

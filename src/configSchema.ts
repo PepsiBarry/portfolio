@@ -282,6 +282,9 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
     },
     background: normalizeBackground(raw.background),
     moduleAppearance: normalizeAppearance(raw.moduleAppearance),
+    // 收藏跟着配置导入；逐项校验在 unsplashFavorites.ts 里做（跳过坏的那条，
+    // 不让整份收藏作废），这里只负责把字段透过来
+    unsplashFavorites: Array.isArray(raw.unsplashFavorites) ? (raw.unsplashFavorites as ProfileSeed['unsplashFavorites']) : undefined,
     canvasElements: normalizeCanvasElements(raw.canvasElements, 'profile.json'),
   }
 }
