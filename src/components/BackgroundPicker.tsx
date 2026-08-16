@@ -14,7 +14,7 @@ import type { UnsplashFavorite } from '../unsplashFavorites'
  */
 const ImageCropModal = lazy(() => import('./ImageCropModal'))
 const UnsplashPanel = lazy(() => import('./UnsplashPanel'))
-import { DEFAULT_PHOTO_DIM, MIN_MODULE_OPACITY, type ModuleAppearance, type ProfileBackground } from '../types'
+import { DEFAULT_PHOTO_DIM, moduleOpacityFloor, type ModuleAppearance, type ProfileBackground } from '../types'
 
 /**
  * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。五种背景类型
@@ -85,6 +85,8 @@ export default function BackgroundPicker({
   // 打开面板时默认停在跟当前背景类型一致的 tab，而不是总是回到"纯色"——
   // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab。
   // "跟随主题"没有自己的 tab（它是"纯色"tab 里的第一个选项），所以映射到 color
+  // 下限按当前主题取：浅色主题需要更高的底色不透明度才能保证深色文字可读
+  const opacityFloor = moduleOpacityFloor(document.documentElement.dataset.theme)
   const [tab, setTab] = useState<Tab>(background.type === 'theme' ? 'color' : background.type)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const videoInputRef = useRef<HTMLInputElement>(null)
@@ -181,7 +183,7 @@ export default function BackgroundPicker({
           <span className="flex-none">模块透明度</span>
           <input
             type="range"
-            min={MIN_MODULE_OPACITY}
+            min={opacityFloor}
             max={1}
             step={0.05}
             value={appearance.opacity}
@@ -212,7 +214,7 @@ export default function BackgroundPicker({
         <p className="text-[11px] leading-relaxed text-ink-muted">
           {appearance.opacity >= 1
             ? '默认不透明。调低可以让背景透过模块显示，做出玻璃质感。'
-            : `最低只能调到 ${Math.round(MIN_MODULE_OPACITY * 100)}%——再低文字就压在背景细节上了。文字和边框始终不透明。`}
+            : `当前主题下最低只能调到 ${Math.round(opacityFloor * 100)}%——再低文字就压在背景细节上了。浅色主题是深色文字，需要更高的底色才盖得住照片暗部。文字和边框始终不透明。`}
         </p>
       </div>
 

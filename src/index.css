@@ -302,11 +302,35 @@ body {
  */
 /* 开关挂在 <html> 上（App 统一写），卡片只管认 class——这样七个模块不需要
    逐个透传"当前透明度是多少"这个 prop */
+/*
+ * 透明度下限**按主题分开**，这不是保守是必需的——实际看截图看出来的：
+ *
+ * 深色主题下卡片是深底浅字，压在任意照片上时"浅字 + 深色halo"在大多数
+ * 区域都立得住，30% 可以接受。
+ * 浅色主题下卡片是浅底**深字**，一旦照片本身有大片暗部（湖面、树林），
+ * 30% 的白色底根本盖不住，深色文字直接糊进暗部里——实测浅色 + 30% +
+ * 一张有暗部的风景照，联系方式那几行和工具栏提示基本读不了。
+ *
+ * 所以浅色的下限抬到 50%。用 `max()` 在 CSS 层兜底，而不是只靠 UI 限制：
+ * 用户可能在深色下调到 30% 再切到浅色，也可能手改配置文件——这两条路径
+ * 都绕不过这里。
+ */
+:root {
+  --module-opacity-min: 0.5;
+}
+:root[data-theme='dark'] {
+  --module-opacity-min: 0.3;
+}
+
 .module-card,
 /* 画布底板也要跟着透，否则玻璃卡片中间嵌着一块不透明的白/黑，
    等于只有边框透了 */
 .module-surface {
-  background-color: color-mix(in srgb, var(--bg-surface) calc(var(--module-opacity, 1) * 100%), transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--bg-surface) calc(max(var(--module-opacity, 1), var(--module-opacity-min)) * 100%),
+    transparent
+  );
 }
 /* 模块顶部的标签条：跟卡片一起变半透明，否则玻璃卡片上顶着一条不透明的
    灰带，比全不透明还难看 */
@@ -329,7 +353,23 @@ body {
 :root[data-module-low-opacity='true'] .module-card {
   text-shadow:
     0 1px 2px var(--bg-page),
-    0 0 6px var(--bg-page);
+    0 0 4px var(--bg-page),
+    0 0 8px var(--bg-page);
+}
+
+/*
+ * 低透明度时把卡片里的**次要文字**提升成主文字色。
+ *
+ * 这条是实际看截图看出来的：30% 透明度 + 一张亮背景（雪山蓝天）时，正文
+ * （白色）靠上面那层描边还能读，但灰色的次要文字（工具栏操作提示、模块
+ * 标签）压在亮天空上就明显发虚了——灰字和亮背景本来就差得不多，再半透明
+ * 一下就到了勉强能认的程度。
+ *
+ * 次要色存在的意义是"在正常底色上做层次区分"；一旦底色变得不可控（用户
+ * 任选的照片），这个层次就不值得再维持了，可读性优先。
+ */
+:root[data-module-low-opacity='true'] .module-card .text-ink-soft {
+  color: var(--text-primary);
 }
 
 /* 不支持 backdrop-filter 的浏览器拿不到毛玻璃，只能靠更高的底色不透明度

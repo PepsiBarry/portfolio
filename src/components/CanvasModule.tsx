@@ -801,7 +801,13 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         内容高度、`overflow-y-auto` 不会真的出现滚动条，模块自然撑开——移动端
         本来就该整页滚而不是每个模块内部各滚各的，这个行为正是想要的。
       */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      {/* overflow-x-hidden 是必须的，不是保险：CSS 规定一个轴是 visible、
+          另一个轴不是 visible 时，visible 会被计算成 auto。所以只写
+          `overflow-y-auto` 会让 overflow-x 变成 auto，而画布那层
+          （absolute、布局宽度恒为 CANVAS_DESIGN_WIDTH=440px，只靠 transform
+          缩放显示）在窄容器里是真的溢出的——于是每个模块底部都多出一条
+          横向滚动条。实际看截图才发现的。 */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden">
       {isEditMode && (
         <CanvasToolbar
           compressionToast={compressionToast}

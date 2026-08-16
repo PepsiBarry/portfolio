@@ -147,6 +147,19 @@ export const DEFAULT_MODULE_APPEARANCE: ModuleAppearance = { opacity: 1, blur: 8
  */
 export const MIN_MODULE_OPACITY = 0.3
 
+/**
+ * 浅色主题的下限更高。浅色卡片是浅底**深字**，压在有暗部的照片上时 30%
+ * 的白底根本盖不住，深字直接糊进暗部——实际截图确认过。深色主题是深底
+ * 浅字，浅字配深色描边在大多数照片上都立得住，30% 可以接受。
+ * CSS 里也用 max() 兜了同一条底线（见 index.css），UI 和渲染两头都挡。
+ */
+export const MIN_MODULE_OPACITY_LIGHT = 0.5
+
+/** 按当前主题拿透明度下限 */
+export function moduleOpacityFloor(theme: string | undefined): number {
+  return theme === 'dark' ? MIN_MODULE_OPACITY : MIN_MODULE_OPACITY_LIGHT
+}
+
 /** 低于这个透明度时给卡片文字加描边阴影（见 index.css 的 .module-card） */
 export const LOW_OPACITY_THRESHOLD = 0.75
 
