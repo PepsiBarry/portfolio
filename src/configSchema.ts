@@ -188,6 +188,9 @@ function normalizeBackground(raw: unknown): ProfileBackground {
       value,
       unsplash: {
         id: str(meta.id),
+        // 老配置（第三轮存的）没有 rawUrl，读进来是 undefined，渲染时会
+        // 自动退回用 value 里的 regular 地址——不需要迁移代码
+        rawUrl: typeof meta.rawUrl === 'string' && meta.rawUrl ? meta.rawUrl : undefined,
         thumbUrl: str(meta.thumbUrl),
         // 署名信息缺失时给一个占位而不是丢弃整个背景——但要留下警告，
         // 因为没有摄影师署名是违反 Unsplash 使用条款的

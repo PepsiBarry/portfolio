@@ -99,6 +99,15 @@ export interface ProfileBackground {
 export interface UnsplashBackgroundMeta {
   /** 图片 id */
   id: string
+  /**
+   * `urls.raw`——不带尺寸参数的原始地址。**存这个而不是某个具体尺寸的成品
+   * URL**，是为了换设备打开时能按新设备的屏幕重新生成合适的尺寸：同一份
+   * 配置在 1080p 笔记本上取 1920 档、在 4K 显示器上取 3840 档。
+   *
+   * 可选是为了向后兼容：第三轮存的配置里只有 `value`（regular 地址），
+   * 读进来 `rawUrl` 是 undefined，渲染时自动退回用 `value`。
+   */
+  rawUrl?: string
   /** urls.thumb，大图加载期间当模糊占位用 */
   thumbUrl: string
   /** 摄影师姓名（user.name，不是 username） */

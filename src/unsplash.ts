@@ -64,10 +64,23 @@ export const UNSPLASH_DEVELOPERS_URL = 'https://unsplash.com/developers'
  * 有没有 `?` 更直接也更可预期。
  */
 export function withUtm(url: string): string {
+  return appendQuery(url, UTM_PARAMS)
+}
+
+/**
+ * 往 URL 上追加一段查询字符串，自动判断该用 `?` 还是 `&`，并且把参数放在
+ * `#hash` 之前。
+ *
+ * 从 `withUtm` 里抽出来的通用版本——背景图的尺寸参数（`&w=...&q=80...`）
+ * 面对的是同一个边界：`urls.raw` **本身就带查询参数**，无脑拼 `?` 会拼出
+ * 两个问号的坏链接。两处共用同一份拼接逻辑，不要各写各的。
+ */
+export function appendQuery(url: string, query: string): string {
   if (!url) return url
+  if (!query) return url
   const [withoutHash, hash] = splitHash(url)
   const joiner = withoutHash.includes('?') ? '&' : '?'
-  return `${withoutHash}${joiner}${UTM_PARAMS}${hash}`
+  return `${withoutHash}${joiner}${query}${hash}`
 }
 
 /** 拆出 #hash 部分，查询参数必须拼在 hash 前面，否则会变成 hash 的一部分 */
@@ -90,7 +103,15 @@ export function photographerLink(profileUrl: string): string {
 /** 搜索结果里我们真正用到的字段（Unsplash 返回的对象远比这个大，只挑需要的） */
 export interface UnsplashPhoto {
   id: string
-  /** 铺满页面用这张。**不要**用 urls.full，那是原图，体积大加载慢 */
+  /**
+   * `urls.raw`：不带任何尺寸参数的原始地址（但**自带查询参数**）。
+   * 真正当背景用的地址由 `buildBackgroundUrl()` 在这个基础上按屏幕拼出来。
+   */
+  rawUrl: string
+  /**
+   * `urls.regular`（固定宽 1080）。现在只作为兜底：`rawUrl` 缺失（老配置）
+   * 时用它。**不要**用 `urls.full`，那是原图，体积大加载慢。
+   */
   regularUrl: string
   /** 缩略图：结果网格展示 + 大图加载期间的模糊占位 */
   thumbUrl: string
@@ -199,7 +220,7 @@ interface RawPhoto {
   alt_description: string | null
   description: string | null
   color: string | null
-  urls: { regular: string; thumb: string }
+  urls: { raw: string; regular: string; thumb: string }
   links: { download_location: string }
   user: { name: string; links: { html: string } }
 }
@@ -207,6 +228,7 @@ interface RawPhoto {
 function toPhoto(raw: RawPhoto): UnsplashPhoto {
   return {
     id: raw.id,
+    rawUrl: raw.urls.raw ?? raw.urls.regular,
     regularUrl: raw.urls.regular,
     thumbUrl: raw.urls.thumb,
     photographerName: raw.user?.name ?? 'Unknown',
@@ -215,6 +237,53 @@ function toPhoto(raw: RawPhoto): UnsplashPhoto {
     alt: raw.alt_description ?? raw.description ?? '',
     color: raw.color ?? '#cccccc',
   }
+}
+
+/* ===================== 背景图尺寸自适应 ===================== */
+
+/**
+ * 目标宽度档位。**不按每个人的屏幕算出精确宽度**，而是向上取整到这几档。
+ *
+ * 原因是 CDN 缓存：Unsplash 的图片走 Imgix，`?w=1913` 和 `?w=1920` 是两个
+ * 完全不同的缓存条目。如果每个访客都按自己的 `innerWidth × dpr` 生成一个
+ * 独一无二的宽度，等于每个人都要让 CDN 现场缩一张新图，首次加载明显变慢，
+ * 缓存命中率也基本归零。收敛到四档之后，绝大多数访客都能直接命中别人已经
+ * 生成过的那一张。
+ */
+export const BACKGROUND_WIDTH_BUCKETS = [1280, 1920, 2560, 3840] as const
+
+/**
+ * 按视口宽度和设备像素比挑一个档位。
+ *
+ * 上限封在 3840：再往上不但看不出差别，还要多下载好几 MB。
+ * 高 DPR 的手机（`innerWidth` 只有 390 但 dpr=3）算出来是 1170，落到
+ * 1280 档，正好——不会因为屏幕物理尺寸小就给一张糊图。
+ */
+export function pickBackgroundWidth(
+  viewportWidth: number = typeof window !== 'undefined' ? window.innerWidth : 1920,
+  pixelRatio: number = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+): number {
+  const needed = Math.ceil(viewportWidth * (pixelRatio || 1))
+  const bucket = BACKGROUND_WIDTH_BUCKETS.find((w) => w >= needed)
+  return bucket ?? BACKGROUND_WIDTH_BUCKETS[BACKGROUND_WIDTH_BUCKETS.length - 1]
+}
+
+/**
+ * 拼出真正拿去当背景的图片地址。
+ *
+ * `urls.raw` 是不带尺寸参数的原图地址，支持 Imgix 的一套查询参数：
+ *   - `w`   目标宽度（不给 `h`，让它按原图比例自己算高度）
+ *   - `q`   JPEG 质量，80 是画质/体积的常规平衡点
+ *   - `fm`  统一输出 jpg
+ *   - `fit=max` 只缩不放：原图比目标宽度还小时保持原样，不会被拉伸糊掉
+ *
+ * `rawUrl` 为空（老配置只存了 regular）时直接返回兜底地址，不硬拼参数——
+ * regular 地址已经带了固定的 `w=1080`，再追加一个 `w` 只会产生两个同名参数，
+ * 行为取决于服务端怎么取，不可预期。
+ */
+export function buildBackgroundUrl(rawUrl: string, fallbackUrl: string, width: number): string {
+  if (!rawUrl) return fallbackUrl
+  return appendQuery(rawUrl, `w=${width}&q=80&fm=jpg&fit=max`)
 }
 
 /* ===================== 下载统计（官方要求）===================== */

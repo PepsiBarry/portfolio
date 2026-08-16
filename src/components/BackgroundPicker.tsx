@@ -283,9 +283,13 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
               // 不允许下载转存（见 src/unsplash.ts 顶部注释）
               onChange({
                 type: 'unsplash',
+                // value 存 regular 地址当兜底；真正显示的尺寸由 rawUrl 按
+                // 当前屏幕现拼（见 UnsplashBackground），这样换设备打开时
+                // 能重新生成合适的分辨率
                 value: photo.regularUrl,
                 unsplash: {
                   id: photo.id,
+                  rawUrl: photo.rawUrl,
                   thumbUrl: photo.thumbUrl,
                   photographerName: photo.photographerName,
                   photographerUrl: photo.photographerUrl,
