@@ -278,6 +278,74 @@ body {
 }
 
 /*
+ * ===== 模块卡片透明度（毛玻璃）=====
+ *
+ * 让背景图能透过模块卡片显示。两个可调参数由 App 写在 :root 上：
+ *   --module-opacity  卡片底色的不透明度（1 = 完全不透明，默认）
+ *   --module-blur     毛玻璃模糊半径
+ *
+ * **只作用于卡片的背景色，不作用于整个模块。** 用 `opacity` 属性会把文字、
+ * 边框、画布一起变半透明，可读性直接崩——所以这里改的是 `background-color`
+ * 的 alpha（`color-mix` 到 transparent），文字和边框始终 100% 不透明。
+ *
+ * 三条可读性保障：
+ *   1. 透明度有下限（App 里 clamp 到 0.3），不允许调到几乎看不见；
+ *   2. 默认叠 `backdrop-filter: blur()`，背景再花文字也能读；
+ *   3. 透明度低于 0.75 时给文字加一层很淡的同色描边阴影（.module-card 里
+ *      的 text-shadow），把字从背景里"托"出来。这层阴影用的是页面底色，
+ *      深浅主题下自动跟着变。
+ *
+ * 性能：`--module-opacity` 是 1（默认）时**整条规则里的 backdrop-filter
+ * 根本不会生效**（见下面的 @supports + 变量为 1 时 blur(0px)），也就是说
+ * 不用这个功能的人零开销。七个模块同时开毛玻璃确实有代价，所以模糊半径
+ * 默认给的是较保守的 8px。
+ */
+/* 开关挂在 <html> 上（App 统一写），卡片只管认 class——这样七个模块不需要
+   逐个透传"当前透明度是多少"这个 prop */
+.module-card,
+/* 画布底板也要跟着透，否则玻璃卡片中间嵌着一块不透明的白/黑，
+   等于只有边框透了 */
+.module-surface {
+  background-color: color-mix(in srgb, var(--bg-surface) calc(var(--module-opacity, 1) * 100%), transparent);
+}
+/* 模块顶部的标签条：跟卡片一起变半透明，否则玻璃卡片上顶着一条不透明的
+   灰带，比全不透明还难看 */
+.module-card-header {
+  background-color: color-mix(in srgb, var(--bg-elevated) calc(var(--module-opacity, 1) * 100%), transparent);
+}
+
+/* 只有真的调低了透明度才挂 backdrop-filter：完全不透明时它什么也做不了，
+   却仍然会让浏览器为每个模块建一个独立的合成层，白白吃 GPU 内存。
+   这也是"不用这个功能的人零性能开销"的实现方式。 */
+:root[data-module-translucent='true'] .module-card {
+  backdrop-filter: blur(var(--module-blur, 8px));
+  -webkit-backdrop-filter: blur(var(--module-blur, 8px));
+}
+
+/* 透明度较低时给卡片里的文字加一层淡描边，把字从花背景里托出来。
+   用 --bg-page 而不是写死颜色，深浅主题下自动反向。
+   只作用于 DOM 文字；画布里的文字是 Konva 画在 canvas 上的，text-shadow
+   管不到它——那一层靠的是画布自己的底色（同样跟着透明度走）。 */
+:root[data-module-low-opacity='true'] .module-card {
+  text-shadow:
+    0 1px 2px var(--bg-page),
+    0 0 6px var(--bg-page);
+}
+
+/* 不支持 backdrop-filter 的浏览器拿不到毛玻璃，只能靠更高的底色不透明度
+   保证可读性——降级，而不是放任文字糊在背景上 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-module-translucent='true'] .module-card,
+  :root[data-module-translucent='true'] .module-card-header {
+    background-color: color-mix(
+      in srgb,
+      var(--bg-surface) calc(max(var(--module-opacity, 1), 0.72) * 100%),
+      transparent
+    );
+  }
+}
+
+/*
  * ===== 自定义背景之上的可读性保护（第五轮）=====
  *
  * 页面标题这类直接压在"页面背景"上的文字有个绕不开的问题：背景可能是

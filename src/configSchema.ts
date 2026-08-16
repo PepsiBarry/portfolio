@@ -16,7 +16,15 @@
  * 再改数据结构时，在 `migrateLayout` 里加一段就行，不用担心老配置打不开。
  */
 
-import type { CanvasElement, ContentItemSeed, ContentKind, ProfileBackground, ProfileSeed } from './types'
+import { DEFAULT_MODULE_APPEARANCE, MIN_MODULE_OPACITY } from './types'
+import type {
+  CanvasElement,
+  ContentItemSeed,
+  ContentKind,
+  ModuleAppearance,
+  ProfileBackground,
+  ProfileSeed,
+} from './types'
 
 /** 当前配置结构版本。改动 layout.json 的结构时 +1，并在 migrateLayout 里补迁移逻辑 */
 export const CONFIG_VERSION = 1
@@ -240,6 +248,21 @@ export function normalizeCanvasElements(raw: unknown, where: string): CanvasElem
   return result
 }
 
+/**
+ * 模块透明度/毛玻璃设置。缺失（老配置）时返回 undefined，渲染侧用
+ * `DEFAULT_MODULE_APPEARANCE` 兜底——不在这里硬塞默认值，是为了让导出的
+ * profile.json 在用户从没调过这个设置时保持干净、不多出一个字段。
+ *
+ * 透明度**在这里就夹到合法区间**：配置文件是人工替换进来的，手改成 0
+ * 或者 5 都有可能，夹一道保证界面永远不会变成"卡片完全看不见"。
+ */
+function normalizeAppearance(raw: unknown): ModuleAppearance | undefined {
+  if (!isObject(raw)) return undefined
+  const opacity = Math.min(1, Math.max(MIN_MODULE_OPACITY, num(raw.opacity, DEFAULT_MODULE_APPEARANCE.opacity)))
+  const blur = Math.min(40, Math.max(0, num(raw.blur, DEFAULT_MODULE_APPEARANCE.blur)))
+  return { opacity, blur }
+}
+
 export function normalizeProfile(raw: unknown): ProfileSeed {
   if (!isObject(raw)) {
     warn('profile.json 不是一个对象，回退到内置默认值')
@@ -258,6 +281,7 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
       linkedin: str(contact.linkedin),
     },
     background: normalizeBackground(raw.background),
+    moduleAppearance: normalizeAppearance(raw.moduleAppearance),
     canvasElements: normalizeCanvasElements(raw.canvasElements, 'profile.json'),
   }
 }

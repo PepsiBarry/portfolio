@@ -886,7 +886,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             ref={stageRef}
             width={stageSize.width}
             height={stageSize.height}
-            className="border border-dashed border-line-strong bg-surface"
+            className="module-surface border border-dashed border-line-strong"
             // 访客模式整个 Stage 不参与命中测试：元素本来就不可拖拽/编辑，
             // 关掉 listening 之后连事件监听都不挂，触屏上不可能误触发任何
             // 交互，滚动/缩放手势也不会被 canvas 截走

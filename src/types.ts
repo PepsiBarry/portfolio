@@ -127,6 +127,29 @@ export interface UnsplashBackgroundMeta {
 /** 照片背景遮罩的默认不透明度。偏保守：宁可照片淡一点，也不要文字看不清 */
 export const DEFAULT_PHOTO_DIM = 0.35
 
+/**
+ * 模块卡片的外观设置：透明度 + 毛玻璃模糊半径。
+ *
+ * 默认完全不透明，也就是"不开这个功能时观感跟以前一模一样"，由用户主动调。
+ */
+export interface ModuleAppearance {
+  /** 卡片底色不透明度，1 = 完全不透明 */
+  opacity: number
+  /** 毛玻璃模糊半径（px） */
+  blur: number
+}
+
+export const DEFAULT_MODULE_APPEARANCE: ModuleAppearance = { opacity: 1, blur: 8 }
+
+/**
+ * 透明度下限。低于这个值文字就开始压在背景细节上、怎么加阴影都救不回来，
+ * 所以不给用户调到那么低——这是硬性可读性要求，不是保守。
+ */
+export const MIN_MODULE_OPACITY = 0.3
+
+/** 低于这个透明度时给卡片文字加描边阴影（见 index.css 的 .module-card） */
+export const LOW_OPACITY_THRESHOLD = 0.75
+
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {
   name: string
@@ -140,6 +163,8 @@ export interface ProfileSeed {
     linkedin: string
   }
   background: ProfileBackground
+  /** 模块卡片的透明度/毛玻璃设置。可选，缺失时用 DEFAULT_MODULE_APPEARANCE */
+  moduleAppearance?: ModuleAppearance
   /** 首次创建（未保存过）时为 null，此时由模板生成初始画布元素 */
   canvasElements: CanvasElement[] | null
 }

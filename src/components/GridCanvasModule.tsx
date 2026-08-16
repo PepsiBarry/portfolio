@@ -49,7 +49,12 @@ export default function GridCanvasModule({
 }: GridCanvasModuleProps) {
   return (
     <div
-      className={`flex w-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-sm ${
+      // module-card 负责卡片底色（可调透明度 + 毛玻璃，见 index.css）。
+      // 注意这里**去掉了** bg-surface：那是个不透明底色，留着会盖住
+      // module-card 用 color-mix 算出来的半透明色，透明度调了也看不出变化。
+      // 毛玻璃/文字描边这两个开关挂在 <html> 上（App 统一写），卡片只管带上
+      // 这个 class——七个模块不用逐个透传"当前透明度是多少"。
+      className={`module-card flex w-full flex-col overflow-hidden rounded-lg border border-line shadow-sm ${
         fillHeight ? 'h-full' : ''
       }`}
     >
@@ -62,7 +67,7 @@ export default function GridCanvasModule({
         // 装饰性的辅助说明。真机复测时反馈 dark 模式下这行字偏暗不易读；
         // 实测 text-ink-soft 在这里是 6.78:1（其实已经过了 4.5:1 的线），
         // 换成 text-ink 之后 12.29:1，作为标题也更合适。
-        className={`grid-drag-handle flex-none select-none border-b border-line bg-elevated px-2 py-1 text-xs text-ink ${
+        className={`grid-drag-handle module-card-header flex-none select-none border-b border-line px-2 py-1 text-xs text-ink ${
           isEditMode ? 'cursor-move' : ''
         }`}
       >

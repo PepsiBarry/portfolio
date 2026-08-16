@@ -30,6 +30,7 @@ import type {
   ProfileBackground,
   ProfileSeed,
 } from './types'
+import { DEFAULT_MODULE_APPEARANCE, LOW_OPACITY_THRESHOLD, MIN_MODULE_OPACITY } from './types'
 
 /**
  * 按 config/layout.json 渲染全部模块实例：1 个人信息 + 4 项目 + 1 教育 +
@@ -312,6 +313,8 @@ function App() {
   const [layoutModules, setLayoutModules] = useState<LayoutModuleConfig[]>(() => initialLayoutModules)
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
   const [showShortcutHelp, setShowShortcutHelp] = useState(false)
+  /** 模块卡片透明度/毛玻璃（全局外观设置，存进 profile.json 跟着导出） */
+  const moduleAppearance = profileData.moduleAppearance ?? DEFAULT_MODULE_APPEARANCE
   // 当前命中的响应式断点，由 <ResponsiveGridLayout> 的 onBreakpointChange 同步。
   // 只有桌面断点（lg）允许拖拽/缩放网格模块、也只有这个断点的改动会写回
   // layoutModules（进而影响"导出配置"的结果）——原因见 buildStackedLayout
@@ -363,6 +366,27 @@ function App() {
     // 结构时，导出的文件本身就带着"我是哪一版"的信息，迁移逻辑有据可依
     downloadJsonFile('layout.json', { version: CONFIG_VERSION, modules: layoutModules })
   }
+
+  /**
+   * 把模块透明度/毛玻璃写到 <html> 上：两个 CSS 变量 + 两个开关属性。
+   *
+   * 放在 :root 而不是逐个模块传 prop，是因为它是一个全局外观设置——七个
+   * 模块没有任何理由各自不同，透传只会多七份一模一样的 prop。
+   *
+   * 两个开关属性的作用见 index.css：
+   *   - data-module-translucent：只有真的调低了透明度才挂 backdrop-filter，
+   *     完全不透明时挂上去什么也做不了，却会让浏览器给每个模块建独立合成层
+   *     白吃 GPU 内存。默认 100% 的人因此是**零开销**的。
+   *   - data-module-low-opacity：透明度低于阈值时给卡片文字加描边阴影。
+   */
+  useEffect(() => {
+    const root = document.documentElement
+    const opacity = Math.min(1, Math.max(MIN_MODULE_OPACITY, moduleAppearance.opacity))
+    root.style.setProperty('--module-opacity', String(opacity))
+    root.style.setProperty('--module-blur', `${moduleAppearance.blur}px`)
+    root.dataset.moduleTranslucent = opacity < 1 ? 'true' : 'false'
+    root.dataset.moduleLowOpacity = opacity < LOW_OPACITY_THRESHOLD ? 'true' : 'false'
+  }, [moduleAppearance])
 
   /**
    * 全局快捷键（第十轮）：Ctrl/Cmd+S 导出配置、`?` 打开快捷键帮助。
@@ -452,6 +476,8 @@ function App() {
                   <BackgroundPicker
                     background={profileData.background}
                     onChange={handleBackgroundChange}
+                    appearance={moduleAppearance}
+                    onAppearanceChange={(next) => setProfileData((prev) => ({ ...prev, moduleAppearance: next }))}
                     onClose={() => setShowBackgroundPicker(false)}
                   />
                 )}

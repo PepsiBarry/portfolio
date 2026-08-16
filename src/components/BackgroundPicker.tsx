@@ -12,7 +12,7 @@ import { PopoverShell } from './ModalShell'
  */
 const ImageCropModal = lazy(() => import('./ImageCropModal'))
 const UnsplashPanel = lazy(() => import('./UnsplashPanel'))
-import { DEFAULT_PHOTO_DIM, type ProfileBackground } from '../types'
+import { DEFAULT_PHOTO_DIM, MIN_MODULE_OPACITY, type ModuleAppearance, type ProfileBackground } from '../types'
 
 /**
  * "更换背景"面板：编辑模式下点击顶部"更换背景"按钮弹出。五种背景类型
@@ -54,10 +54,13 @@ const TABS: { id: Tab; label: string }[] = [
 interface BackgroundPickerProps {
   background: ProfileBackground
   onChange: (background: ProfileBackground) => void
+  /** 模块卡片透明度/毛玻璃设置（全局外观，不属于任何一种背景类型） */
+  appearance: ModuleAppearance
+  onAppearanceChange: (appearance: ModuleAppearance) => void
   onClose: () => void
 }
 
-export default function BackgroundPicker({ background, onChange, onClose }: BackgroundPickerProps) {
+export default function BackgroundPicker({ background, onChange, appearance, onAppearanceChange, onClose }: BackgroundPickerProps) {
   // 打开面板时默认停在跟当前背景类型一致的 tab，而不是总是回到"纯色"——
   // 用户来"换背景"多半是想在自己当前用的这一类里继续挑，不用每次都重选 tab。
   // "跟随主题"没有自己的 tab（它是"纯色"tab 里的第一个选项），所以映射到 color
@@ -143,6 +146,53 @@ export default function BackgroundPicker({ background, onChange, onClose }: Back
             {t.label}
           </button>
         ))}
+      </div>
+
+      {/*
+        模块透明度放在"更换背景"面板里而不是顶部工具栏：它唯一的用途就是
+        "让背景透过卡片显示"，脱离背景单独调没有意义；跟背景放在一起，
+        用户调完背景顺手就能调透明度，看到的是同一块预览区域。
+
+        放在 tab 之上、对所有 tab 都可见——它不属于任何一种背景类型。
+      */}
+      <div className="mb-3 space-y-1.5 border-b border-line pb-3">
+        <label className="flex items-center gap-2 text-xs text-ink-soft">
+          <span className="flex-none">模块透明度</span>
+          <input
+            type="range"
+            min={MIN_MODULE_OPACITY}
+            max={1}
+            step={0.05}
+            value={appearance.opacity}
+            onChange={(e) => onAppearanceChange({ ...appearance, opacity: Number(e.target.value) })}
+            className="min-w-0 flex-1 accent-[var(--accent)]"
+            title="调低之后背景图会透过模块卡片显示；文字和边框始终保持不透明"
+          />
+          <span className="w-9 flex-none text-right tabular-nums">
+            {Math.round(appearance.opacity * 100)}%
+          </span>
+        </label>
+        {appearance.opacity < 1 && (
+          <label className="flex items-center gap-2 text-xs text-ink-soft">
+            <span className="flex-none">毛玻璃模糊</span>
+            <input
+              type="range"
+              min={0}
+              max={20}
+              step={1}
+              value={appearance.blur}
+              onChange={(e) => onAppearanceChange({ ...appearance, blur: Number(e.target.value) })}
+              className="min-w-0 flex-1 accent-[var(--accent)]"
+              title="背景越花，模糊调得越大，卡片上的文字越好读"
+            />
+            <span className="w-9 flex-none text-right tabular-nums">{appearance.blur}px</span>
+          </label>
+        )}
+        <p className="text-[11px] leading-relaxed text-ink-muted">
+          {appearance.opacity >= 1
+            ? '默认不透明。调低可以让背景透过模块显示，做出玻璃质感。'
+            : `最低只能调到 ${Math.round(MIN_MODULE_OPACITY * 100)}%——再低文字就压在背景细节上了。文字和边框始终不透明。`}
+        </p>
       </div>
 
       {tab === 'color' && (
