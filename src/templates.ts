@@ -27,6 +27,7 @@ import {
   type ContentSeed,
   type ProfileSeed,
 } from './types'
+import { createElementId } from './utils/uuid'
 
 /**
  * 模板设计基准的画布宽高，所有模板的坐标都应该落在 [0, CANVAS_DESIGN_WIDTH] x
@@ -50,8 +51,15 @@ const CONTENT_WIDTH = CANVAS_DESIGN_WIDTH - MARGIN * 2
 /** 内容允许到达的最大下边缘：画布高度减去底部 MARGIN，模板里最后一个元素的 y+height 不应超过它 */
 const MAX_BOTTOM = CANVAS_DESIGN_HEIGHT - MARGIN
 
+/**
+ * ⚠️ 这里**不能**直接用 `crypto.randomUUID()`——它是仅安全上下文可用的 API，
+ * 手机通过局域网 HTTP 地址（`http://192.168.x.x:4173`）访问时根本不存在，
+ * 会抛 `crypto.randomUUID is not a function`。而这个函数在首屏就会被调用
+ * （任何 canvasElements 为 null 的模块都要靠模板生成初始元素），一抛就是
+ * 整页进错误边界。真机实测踩到过，详见 src/utils/uuid.ts 顶部注释。
+ */
 function makeId(type: CanvasElement['type']): string {
-  return `${type}-${crypto.randomUUID()}`
+  return createElementId(type)
 }
 
 function textEl(

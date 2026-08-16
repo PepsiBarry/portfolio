@@ -241,7 +241,18 @@ commit，具体提交记录见 `git log`。
     缩放比约 0.75，模板里 11~14 的设计字号实际只渲染成 8~10px。viewport
     没有禁用缩放，用户可以双指放大，但根治需要一套手机专用的字号方案，
     跟"整体等比缩放"这个架构选择是冲突的。
-19. **`index.html` 里的 og:image / og:url / twitter:image 用的是占位域名**
+19. **非安全上下文（局域网 HTTP 地址）下有两处能力降级**。浏览器只把
+    HTTPS / `localhost` / `127.0.0.1` 当作安全上下文，`http://192.168.x.x`
+    **不算**，一批 Web API 在那里整个属性都不存在。
+    - `crypto.randomUUID` 不存在 —— 曾经因此整页崩溃，现已修复：
+      `src/utils/uuid.ts` 三级降级（`randomUUID` → `getRandomValues` →
+      `Math.random`），三处 id 生成全部走 `createElementId()`。
+    - **`ImageDecoder`（WebCodecs）不存在** —— 所以局域网 HTTP 下画布里的
+      GIF 只显示第一帧，**即使用的是 Chrome**。这个不会崩（早就有可用性
+      检测），但要在手机上看到 GIF 真的动，必须 HTTPS 部署后再测。
+    项目里没有使用 `crypto.subtle` / `navigator.clipboard` /
+    `navigator.mediaDevices` / ServiceWorker / Notification，不受影响。
+20. **`index.html` 里的 og:image / og:url / twitter:image 用的是占位域名**
     `https://example.com`。Open Graph 要求绝对 URL，**部署时必须替换成真实
     域名**，否则分享到微信没有预览图。步骤写在 `docs/DEPLOY.md` 里。
 

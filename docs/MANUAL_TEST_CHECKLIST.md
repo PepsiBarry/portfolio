@@ -33,6 +33,29 @@
 
 用手机连同一个局域网，打开 `http://电脑IP:4173`。
 
+- [ ] **通过局域网 HTTP 地址访问（不是 localhost），页面不报错、不进错误边界**
+
+  > ⚠️ **这一条必须用真实 IP 测，用 `localhost` 测永远发现不了问题。**
+  >
+  > 浏览器有"安全上下文（secure context）"的概念：**HTTPS、`localhost`、
+  > `127.0.0.1` 算安全上下文，局域网 IP 的 HTTP 地址不算**。有一批 Web API
+  > 只在安全上下文里存在，在非安全上下文里**根本不是 undefined 值，而是
+  > 整个属性都不存在**，直接调用就抛异常。
+  >
+  > 这个项目已经因此崩过一次：`crypto.randomUUID()` 在首屏生成模板元素 id
+  > 时被调用，手机上通过 `http://192.168.x.x` 打开直接整页进错误边界，报
+  > `crypto.randomUUID is not a function`。修复方式见 `src/utils/uuid.ts`
+  > （三级降级）。
+  >
+  > 以后**新增任何涉及浏览器 API 的代码之后**，都要照这一条再测一遍。
+  > 常见的仅安全上下文可用的 API：`crypto.randomUUID`、`crypto.subtle`、
+  > `navigator.clipboard`、`navigator.mediaDevices`、`navigator.serviceWorker`、
+  > WebCodecs（`ImageDecoder`/`VideoDecoder`）、`Notification` 的部分能力。
+
+- [ ] **GIF 在局域网 HTTP 下只显示第一帧属于预期，不是 bug**。`ImageDecoder`
+      同样是仅安全上下文可用（实测：手机 Chrome 在 `http://192.168.x.x` 下
+      `window.ImageDecoder` 是 undefined）。要验证 GIF 真的会动，必须用
+      HTTPS 部署后再测，或者在电脑上用 `localhost` 测。
 - [ ] 页面能打开，不是白屏
 - [ ] 模块**一列纵向排开**，没有互相重叠
 - [ ] **没有横向滚动条**，页面不能左右晃

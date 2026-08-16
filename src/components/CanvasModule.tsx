@@ -15,6 +15,7 @@ import {
 } from '../canvasModuleUtils'
 import { snapTransformBox } from './canvasElementHooks'
 import { useCanvasColors } from '../canvasTheme'
+import { createElementId } from '../utils/uuid'
 import { elementsReducer, createElementsState, canUndo, canRedo } from '../elementsHistory'
 import EditableText from './EditableText'
 import EditableImage from './EditableImage'
@@ -382,7 +383,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         const maxZ = prev.reduce((max, el) => Math.max(max, el.zIndex), 0)
         const copies = source.map((el, index) => ({
           ...el,
-          id: `${el.type}-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+          // 原来这里是自己拼的 `Date.now()-index-Math.random()`，跟另外两处
+          // 造 id 的方式各不相同。统一收敛到 createElementId，格式一致，
+          // 以后改 id 规则也只有一个地方要动
+          id: createElementId(el.type),
           x: el.x + PASTE_OFFSET,
           y: el.y + PASTE_OFFSET,
           zIndex: maxZ + 1 + index,
@@ -631,7 +635,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
    * 设为最大值+1、并直接选中它。
    */
   const addElement = (partial: Omit<CanvasElement, 'id' | 'zIndex'>) => {
-    const id = `${partial.type}-${crypto.randomUUID()}`
+    // 不直接用 crypto.randomUUID()：它仅在安全上下文可用，局域网 HTTP 地址
+    // 下不存在（见 src/utils/uuid.ts）
+    const id = createElementId(partial.type)
     setElements((prev) => {
       const maxZIndex = prev.length ? Math.max(...prev.map((el) => el.zIndex)) : 0
       const { x, y } = findNonOverlappingPosition(partial, prev)

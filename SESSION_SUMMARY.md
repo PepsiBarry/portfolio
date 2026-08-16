@@ -717,6 +717,95 @@ Unsplash 背景另加一层**可调节遮罩**：light 压白纱、dark 压黑�
 
 ---
 
+---
+
+## 追加：真机实测崩溃修复（`crypto.randomUUID` 与安全上下文）
+
+**这是今晚唯一一个由真机测试发现、而我在本地怎么测都发现不了的 bug。**
+单独记一节，因为它代表的是一整类问题，不是一个孤立的疏忽。
+
+### 现象与根因
+
+手机通过局域网地址 `http://192.168.3.214:4173` 打开，**整页直接进错误边界**，
+技术细节显示 `crypto.randomUUID is not a function`。
+
+根因：`crypto.randomUUID()` 是**仅安全上下文（secure context）可用**的 API。
+安全上下文的定义是 **HTTPS、`localhost`、`127.0.0.1`——局域网 IP 的 HTTP
+地址不算**。在开发机上访问 `localhost:5173` 永远是安全上下文，这个 API 永远
+存在；手机通过 `192.168.x.x` 访问时它压根不存在。
+
+而且这两处调用**都在首屏路径上**（`templates.ts` 的 `makeId` 会为每个
+`canvasElements` 为 null 的模块生成初始元素），所以不是"某个功能用不了"，
+是整页打不开。
+
+### 为什么我没能提前发现
+
+这一类问题有一个共同特征：**在 localhost 上无论怎么测都测不出来**。我这一
+整晚的所有浏览器验证都跑在 `localhost` 上，那里 `isSecureContext === true`，
+所有仅安全上下文可用的 API 都正常存在。**测试环境本身系统性地屏蔽了这类
+问题**，测多少遍都一样。
+
+教训写进 `src/utils/uuid.ts` 和 `docs/MANUAL_TEST_CHECKLIST.md` 了：以后写
+涉及浏览器 API 的代码，要主动查一下它是不是"仅安全上下文可用"，并且**用真实
+局域网 IP 而不是 localhost 过一遍**。
+
+### 修复
+
+新增 `src/utils/uuid.ts`，三级降级，每一级都先检测再调用，**不假设 `crypto`
+这个全局对象本身存在**（直接写 `crypto.xxx` 在它未定义时会抛 ReferenceError，
+那就又是一个白屏 bug）：
+
+1. `crypto.randomUUID()` —— 有就用
+2. `crypto.getRandomValues()` 手动拼 RFC 4122 v4。**关键点：`getRandomValues`
+   本身不受安全上下文限制**（受限的只有 `randomUUID` 和 `crypto.subtle`），
+   所以局域网 HTTP 下这一级一定命中，随机数质量跟第一级一样
+3. `Math.random()` + 时间戳 + 自增计数器（只有 `crypto` 整个不存在才会走到）
+
+三处 id 生成全部收敛到 `createElementId()`：`templates.ts`、
+`CanvasModule` 的 `addElement`、以及 `pasteElements`（它原来自己拼
+`Date.now()+Math.random()`，格式跟另外两处都不一样，一并统一）。
+
+### 在真实的非安全上下文里实测
+
+**直接用出问题的那个地址验证的**（`vite preview --host`，
+`http://192.168.3.214:4180`，`isSecureContext === false`）：
+
+| 检查项 | 结果 |
+|---|---|
+| `crypto.randomUUID` | `undefined` ← 完全复现了报错条件 |
+| `crypto.getRandomValues` | `function` ← 第二级可用，符合预期 |
+| 页面是否进错误边界 | **否**，7 个模块画布正常渲染，工具栏 9 个按钮正常 |
+| 生成的 id | 8 个全部符合 v4 格式，无重复 |
+| 强制走第三级（把 `getRandomValues` 也藏掉） | 连续生成 5 个，全部符合 v4 格式，无重复 |
+
+### 顺带排查的其他仅安全上下文 API（在同一个非安全地址上实测）
+
+| API | 该地址下的可用性 | 项目里的使用情况 |
+|---|---|---|
+| `crypto.randomUUID` | ❌ undefined | **曾经直接用 → 已修** |
+| `crypto.getRandomValues` | ✅ function | 修复后的第二级依赖它 |
+| `crypto.subtle` | ❌ undefined | 没有使用 |
+| `navigator.clipboard` | ❌ undefined | **没有使用**——第十轮的复制粘贴是模块级共享变量，当时就有意没走系统剪贴板（理由写在 `CanvasModule.tsx` 顶部），现在回头看这个决定顺带躲过了一颗雷 |
+| `navigator.mediaDevices` | ❌ undefined | 没有使用 |
+| `navigator.serviceWorker` | ❌ undefined | 没有使用 |
+| `Notification` | ✅ function | 没有使用 |
+| **`ImageDecoder`（WebCodecs）** | ❌ undefined | **有使用，但早就做了可用性检测** |
+
+**关于 `ImageDecoder` 的重要发现**：它跟 `crypto.randomUUID` 一样是仅安全
+上下文可用的。也就是说**手机通过局域网 HTTP 访问时，即使用 Chrome，画布里的
+GIF 也只会显示第一帧**。`gifPlayback.ts` 里的 `supportsGifDecoding()` 检测的是
+"API 存不存在"而不是"浏览器牌子"，所以这种情况本来就被挡住了——不会崩，只会
+静默降级。但这个行为差异值得知道，否则真机测 GIF 时会以为功能坏了。
+已经写进代码注释、验证清单和已知限制。
+
+### 回归保护
+
+四项既有资产都没有被破坏：id 生成规则变了但**格式和唯一性语义没变**
+（还是 `${type}-${uuid}`），历史 layout.json / content.json 里的旧 id 是
+纯数据、不参与生成，加载和导出都不受影响。
+
+---
+
 # 总结
 
 ## 今晚做了什么妥协
@@ -735,7 +824,17 @@ Unsplash 背景另加一层**可调节遮罩**：light 压白纱、dark 压黑�
 6. **画布图片没做视口外延迟解码**（第七轮 7-2），只加了 `decoding='async'`。
 7. **og:image 的域名是占位的**，部署时必须替换。
 
+8. **一整晚的浏览器验证全部跑在 `localhost` 上**，而 localhost 恒为安全
+   上下文，系统性地屏蔽了"仅安全上下文可用的 API"这一整类问题——
+   `crypto.randomUUID` 崩溃就是这么漏出去的（见上一节）。已经补进验证清单，
+   但这是本次流程上最实在的一处教训。
+
 ## 明早建议优先验证的三件事
+
+> 第 1 条已经被你的真机测试完成了一部分，并且当场逼出了一个必崩 bug
+> （`crypto.randomUUID`，已修复并在真实的局域网 HTTP 地址上验证通过）。
+> 重新测的时候，除了下面这些，请留意 GIF 在局域网 HTTP 下只显示第一帧
+> 属于预期行为而不是 bug。
 
 ### 1. 手机真机打开一次（最重要）
 
