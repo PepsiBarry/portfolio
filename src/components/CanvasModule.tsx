@@ -771,6 +771,37 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           </button>
         </div>
       )}
+      {/*
+        工具栏 + 画布放进一个**自己滚动**的中间区，"保存"按钮作为它的兄弟
+        节点钉在模块底部（方案 A）。
+
+        起因是一个跟第一轮不同成因的溢出：模块外层是 `h-full`（高度由
+        react-grid-layout 写死）+ `overflow-hidden`，而这条内联工具栏是会
+        **变高**的——选中图片元素时多出"锁定比例"和"图片描述"两行（各
+        min-h-44px，合计约 88px），选中文字元素时多出取色器一行。这些新增
+        高度会把下面的内容整体顶下去，超出固定高度的部分被 overflow-hidden
+        直接裁掉，最先牺牲的就是排在最后的"保存"按钮——用户看不见也点不到。
+
+        注意这跟第一轮修的**不是同一个问题**：那次是模态面板内部
+        （.overlay-* 那套）的滚动结构，这里是网格模块这个固定高度容器里的
+        内联 UI 展开。第一轮的修复完全覆盖不到这里，得单独处理。
+
+        为什么选方案 A 而不是另外两个：
+          - 方案 B（展开时把模块高度撑大）要去改 react-grid-layout 的行高，
+            等于让 UI 状态反过来改布局数据，还会连带影响 layout.json 的语义；
+          - 方案 C（工具栏改成浮层）会盖住画布顶部，而画布顶部通常正是
+            标题所在的位置，等于用"看不见内容"换"看得见按钮"；
+          - 方案 A 只动一层 DOM 结构，`min-h-0` + `overflow-y-auto` 是既有
+            规范里已经用熟的组合，风险最低。
+
+        `min-h-0` 依然是关键（跟第一轮同一个道理）：flex 子项的 min-height
+        初始值是 auto，不显式改成 0 就永远不会收缩、也就永远不会出现滚动条。
+
+        窄屏纵向堆叠时（fillHeight=false）外层没有固定高度，`flex-1` 解析成
+        内容高度、`overflow-y-auto` 不会真的出现滚动条，模块自然撑开——移动端
+        本来就该整页滚而不是每个模块内部各滚各的，这个行为正是想要的。
+      */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
       {isEditMode && (
         <CanvasToolbar
           compressionToast={compressionToast}
@@ -832,7 +863,13 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       </div>
       <div
         ref={canvasAreaRef}
-        className="relative w-full min-w-0"
+        // flex-none 是必须的：这一层的高度是按 scale 算好的（
+        // CANVAS_DESIGN_HEIGHT * scale），它必须**保持**这个高度。不加的话
+        // 它作为 flex 子项默认 flex-shrink:1，工具栏一展开就轮到它被压扁，
+        // 于是滚动条不出现、画布内容反而被裁掉一截——按钮是保住了，代价是
+        // 用户看不全自己的画。加上之后多出来的高度由外层滚动区吸收，
+        // 画布始终完整，滚一下就能看到。
+        className="relative w-full min-w-0 flex-none"
         style={{
           height: CANVAS_DESIGN_HEIGHT * scale,
           // 访客模式下画布纯展示。触屏上如果不显式放行纵向手势，手指落在
@@ -970,6 +1007,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             />
           )}
         </div>
+      </div>
       </div>
       {isEditMode && (
         <>
