@@ -47,6 +47,15 @@ then export three JSON files and commit them. The `/src` directory stays untouch
 - Backgrounds: theme-following, solid colour, image, six code-generated animated presets, an
   uploaded video/GIF, or a photo searched from Unsplash
   (see [Unsplash integration](#unsplash-integration))
+- Unsplash wallpapers load at **your screen's actual resolution** — the URL is
+  built from `urls.raw` at a bucketed width (1280/1920/2560/3840) chosen from
+  `innerWidth × devicePixelRatio`, so a 4K monitor no longer gets a 1080px image
+  stretched 2.4×. Bucketed rather than exact, so CDN caching still works
+- **Favourite wallpapers** you like and reuse them later, without searching again.
+  Stored locally *and* exported with your config, so they survive a new machine
+- **Adjustable module transparency** with a frosted-glass backdrop, so the
+  background shows through the cards. Text and borders stay fully opaque, and
+  there is a hard readability floor (30%)
 - Animated backgrounds respect `prefers-reduced-motion` and pause when the tab is hidden
 - Responsive across phone / tablet / desktop by scaling each canvas proportionally
   rather than re-flowing individual elements. Phones get a plain vertical stack
