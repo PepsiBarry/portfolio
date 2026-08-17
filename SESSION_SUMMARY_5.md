@@ -55,7 +55,8 @@ React 重渲染。
 
 ### 第六轮：LICENSE + 双语 README + SEO
 
-MIT LICENSE；README.md 换成正式英文版（GitHub 默认展示）+ 新增
+MIT LICENSE（**已于第十一轮改为 Apache License 2.0**，这里保留当时的记录）；
+README.md 换成正式英文版（GitHub 默认展示）+ 新增
 README.zh-CN.md；`index.html` 的 title 改成"赵柏闻 - 作品集"，补
 description / Open Graph / Twitter Card；favicon 换成姓名首字母图标。
 

@@ -5,7 +5,7 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Konva](https://img.shields.io/badge/Konva-canvas_editor-0D83CD)](https://konvajs.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -214,4 +214,43 @@ A fuller status write-up lives in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## License
 
-[MIT](LICENSE) © Baiwen Zhao
+**The source code is licensed under the [Apache License 2.0](LICENSE).**
+Copyright 2026 Baiwen Zhao.
+
+### Code vs. personal content — please read before you fork
+
+The Apache license covers **code only**. It does not, and cannot, grant you rights to
+my personal information, my writing about my own work, or photographs of me. Those two
+things live in the same repository but are licensed very differently:
+
+| What | License |
+| --- | --- |
+| Everything under `src/`, `public/`, build config, docs | Apache License 2.0 — use it, modify it, ship it commercially |
+| Everything under `config/` — `profile.json`, `content.json`, and the personal data inside them: my name, bio, contact details, education and work history, project descriptions | **All rights reserved.** Not covered by the Apache license |
+| All personal photographs, avatars, and project screenshots — including images embedded as base64 inside the `config/` JSON files, and any image files under `public/` | **All rights reserved.** Not covered by the Apache license |
+
+If you fork this project, **replace the contents of `config/` with your own** before
+you publish anything. The three JSON files are designed to make exactly that easy —
+see [Customising it after forking](#customising-it-after-forking). Reusing my
+personal content or my photos on a site of your own is not permitted by the Apache
+license and is not something I'm granting here.
+
+Third-party dependencies keep their own licenses; see `package.json` and the
+`node_modules` metadata for details.
+
+### What Apache 2.0 asks of you when you modify the code
+
+Apache 2.0 is permissive, but unlike MIT it has two obligations that are easy to miss:
+
+1. **Mark the files you change.** Section 4(b) requires that modified files carry
+   prominent notices stating that you changed them. In practice: add a short line at
+   the top of any source file you modify, for example
+   `// Modified 2026 by <your name>: <one-line summary of the change>`.
+2. **Keep the notices you received.** Section 4(a) and 4(d) require you to retain the
+   `LICENSE` file, all existing copyright, patent, trademark, and attribution notices
+   in the source, and — if a `NOTICE` file is present — to carry its attribution text
+   forward into your distribution. This project currently ships **no `NOTICE` file**;
+   if one is added later, that requirement kicks in for it too.
+
+Neither obligation stops you from using this commercially or keeping your own changes
+closed-source.

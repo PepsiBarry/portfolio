@@ -151,7 +151,8 @@ certbot --nginx -d 你的域名
 
 ### 1. 把 og:image / og:url 的域名换成真实域名
 
-`index.html` 里这三处目前是占位的 `https://example.com`：
+✅ **本仓库已经填成 `https://zhaobaiwen.com`（第十一轮），不需要再改。**
+下面这段留给 fork 本项目的人——`index.html` 里这三处必须换成**你自己的**域名：
 
 - `<meta property="og:image" content="...">`
 - `<meta property="og:url" content="...">`

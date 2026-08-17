@@ -11,6 +11,7 @@ import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
 import ThemeToggle from './components/ThemeToggle'
 import ShortcutHelp from './components/ShortcutHelp'
+import BeianFooter from './components/BeianFooter'
 import {
   CONFIG_VERSION,
   normalizeContent,
@@ -654,6 +655,14 @@ function App() {
         </ResponsiveGridLayout>
         )}
       </div>
+      {/* 页脚备案号：编辑模式和访客模式都显示（监管要求跟"谁在看"无关，
+          同 UnsplashAttribution）。两个备案号都为空时组件自己返回 null，
+          这里不需要再判一次 */}
+      <BeianFooter
+        icpLicense={profileData.icpLicense}
+        policeLicense={profileData.policeLicense}
+        onCustomBackground={profileData.background.type !== 'theme'}
+      />
     </div>
   )
 }

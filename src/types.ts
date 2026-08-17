@@ -176,6 +176,20 @@ export interface ProfileSeed {
     linkedin: string
   }
   background: ProfileBackground
+  /**
+   * ICP 备案号（中国大陆境内服务器托管的网站是强制要求，必须在页脚展示，
+   * 并链接到工信部备案查询系统）。比如 `"湘ICP备2026035238号"`。
+   * 留空或缺失时页脚不显示这一项——境外托管、或者还没办下来的时候就该是空的。
+   */
+  icpLicense?: string
+  /**
+   * 公安联网备案号（ICP 之外的另一套备案，在公安机关办理）。格式一般是
+   * `"湘公网安备 43010302000000号"`。同样留空则不显示。
+   *
+   * 跟 ICP 分成两个字段而不是合成一个，是因为两者办理时间不同（ICP 先下来、
+   * 公安备案往往晚几周），链接地址也不同，必须能各自独立地有/没有。
+   */
+  policeLicense?: string
   /** 模块卡片的透明度/毛玻璃设置。可选，缺失时用 DEFAULT_MODULE_APPEARANCE */
   moduleAppearance?: ModuleAppearance
   /**

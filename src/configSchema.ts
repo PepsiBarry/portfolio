@@ -281,6 +281,10 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
       linkedin: str(contact.linkedin),
     },
     background: normalizeBackground(raw.background),
+    // 备案号：`str()` 缺失时返回空字符串，页脚按"空 = 不显示"处理，所以
+    // 老配置文件不带这两个字段也不需要迁移，渲染出来就是没有页脚备案信息
+    icpLicense: str(raw.icpLicense),
+    policeLicense: str(raw.policeLicense),
     moduleAppearance: normalizeAppearance(raw.moduleAppearance),
     // 收藏跟着配置导入；逐项校验在 unsplashFavorites.ts 里做（跳过坏的那条，
     // 不让整份收藏作废），这里只负责把字段透过来

@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useDialogA11y } from '../useDialogA11y'
 
 /**
@@ -17,6 +18,23 @@ import { useDialogA11y } from '../useDialogA11y'
  * 这一版只负责布局。焦点管理（打开时移入焦点、Esc 关闭、焦点回到触发按钮）、
  * `role="dialog"`/`aria-modal` 这些留给第九轮可访问性统一补，补的时候只用
  * 改这一个文件，所有面板一起受益——这也是抽出来的收益之一。
+ *
+ * ⚠️ 遮罩层必须 portal 到 <body>，不能就地渲染在调用方所在的 DOM 位置。
+ * `position: fixed` 只有在"没有任何祖先创建包含块"时才相对视口定位；一旦
+ * 某个祖先带上 `transform` / `filter` / **`backdrop-filter`** / `perspective`
+ * / `contain: paint` 中的任意一个，fixed 就改为相对那个祖先定位，还会被它的
+ * `overflow: hidden` 裁掉。
+ *
+ * 这不是假想的风险，是实测踩到的第三次同形态 bug：模块透明度（毛玻璃）功能
+ * 给 `.module-card` 挂了 `backdrop-filter: blur()`（见 index.css 的
+ * `[data-module-translucent]`），而裁切面板是 CanvasModule 就地渲染的，于是
+ * 遮罩层的包含块从视口变成了那张模块卡片——面板被按卡片的盒子居中，底部
+ * "取消/确认裁切"整块被挤到卡片外面、也掉出了视口，正好落在下一个模块的
+ * 工具栏上。窄窗口下卡片比面板矮得多，所以只在窄窗口暴露；宽屏卡片装得下
+ * 面板，看不出异常，这也是前两轮按"面板内部 flex 布局"排查都没修到的原因。
+ *
+ * portal 到 body 之后，面板的定位跟它在 React 树里挂在哪儿彻底解耦，
+ * 这一整类"祖先创建了包含块"的坑一次性堵掉，以后新增面板也不会再复发。
  */
 
 interface ModalShellProps {
@@ -37,7 +55,7 @@ export default function ModalShell({ title, onClose, children, footer, widthClas
   // 焦点移入 / Esc 关闭 / Tab 循环 / 关闭后焦点还给触发按钮（第九轮）
   useDialogA11y(panelRef, onClose)
 
-  return (
+  return createPortal(
     <div className="overlay-scrim">
       <div
         ref={panelRef}
@@ -69,7 +87,8 @@ export default function ModalShell({ title, onClose, children, footer, widthClas
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

@@ -49,6 +49,24 @@
 3. 所有想改的模块内容都保存完之后（网格位置/尺寸的调整不需要单独保存这一步），点页面顶部的"导出配置"按钮：会把内存里最新的 `profile.json` / `content.json` / `layout.json` 三份数据分别触发浏览器下载。
 4. 下载下来的三个文件手动替换掉仓库 `/config` 目录下的同名文件，`git commit` 提交——这一步是有意留给人工操作的，不在程序里自动化（写仓库文件、执行 git 命令都不是纯前端静态站点该做的事）。
 
+## 页脚备案号（已实现，第十一次会话）
+
+`profile.json` 里两个可选字段，渲染在 `src/components/BeianFooter.tsx`：
+
+- `icpLicense` —— ICP 备案号（如 `"湘ICP备2026035238号"`），链到工信部备案
+  查询系统 `https://beian.miit.gov.cn/`。**这个链接地址是硬性要求，不能改。**
+- `policeLicense` —— 公安联网备案号，链到 `https://beian.mps.gov.cn/`。
+
+三条约束，改这个组件前先确认没破坏（组件注释里也写了）：
+
+1. **编辑模式和访客模式都显示**，跟 `UnsplashAttribution` 同理——备案展示是
+   监管要求，跟"谁在看"无关，所以**没有** `isEditMode` 判断。
+2. **两个字段各自独立地可有可无**（ICP 先下来、公安备案晚几周是常态）：
+   只有一个时不出现空链接或孤立分隔符，两个都空时整块 `return null`。
+   `configSchema` 里用 `str()` 兜底成空字符串，老配置不需要迁移。
+3. **任何背景上都要读得清**：背景不是"跟随主题"时套 `.on-custom-background`
+   底衬，跟页面标题 `<h1>` 用的是同一套办法。
+
 ## 网站背景（已实现）
 
 `profile.json` 里有一个 `background` 字段控制整站背景：
@@ -144,6 +162,18 @@ Tailwind 固定调色板 class——它们写死了亮色假设，dark 模式下
 `overflow-y:auto` 却不滚动"基本都是这个原因。高度上限用
 `min(90dvh, 900px)`（`dvh` 而不是 `vh`，避免移动端地址栏收起/展开导致的
 高度计算问题）。
+
+`ModalShell` 的遮罩层通过 `createPortal` 挂到 `<body>` 上，**不是**就地渲染
+在调用方所在的 DOM 位置。`position: fixed` 只有在"没有任何祖先创建包含块"
+时才相对视口定位；祖先一旦带上 `transform` / `filter` / `backdrop-filter` /
+`perspective` / `contain: paint`，fixed 就改为相对那个祖先定位，还会被它的
+`overflow: hidden` 裁掉。本项目里这样的祖先有两个，都不是假想风险：模块
+透明度给 `.module-card` 挂的 `backdrop-filter`，以及 react-grid-layout 给每个
+网格项挂的 `transform: translate()`。裁切面板因此在窄窗口下把底部
+"取消 / 确认裁切"甩到了模块卡片外面——portal 到 body 就是这一整类问题的
+统一堵法，新增面板走 `ModalShell` 即可，不需要各自处理。（`PopoverShell`
+不 portal：它是锚定在触发按钮下方的 `absolute` 元素，定位本来就要依赖
+外层那个 `relative` 容器。）
 
 走这两个外壳还会**自动获得**焦点管理（`src/useDialogA11y.ts`）：打开时
 移焦进面板、Esc 关闭、Tab 在面板内循环、关闭后焦点还给触发它的按钮，

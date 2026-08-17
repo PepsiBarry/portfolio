@@ -5,7 +5,7 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Konva](https://img.shields.io/badge/Konva-画布编辑器-0D83CD)](https://konvajs.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
 
 [English](README.md) · **简体中文**
 
@@ -194,4 +194,37 @@ BASE_PATH=/你的仓库名/ npm run build
 
 ## 许可证
 
-[MIT](LICENSE) © 赵柏闻
+**源代码采用 [Apache License 2.0](LICENSE)。** Copyright 2026 Baiwen Zhao（赵柏闻）。
+
+### 代码和个人内容的授权范围不同 —— fork 之前请先看这一节
+
+开源协议只管**代码**，管不到我的个人信息、我对自己作品的描述，以及我的照片。
+这两类东西放在同一个仓库里，但授权方式完全不同：
+
+| 内容 | 授权 |
+| --- | --- |
+| `src/`、`public/`、构建配置、文档等 | Apache License 2.0 —— 可自由使用、修改、商用 |
+| `config/` 目录下的 `profile.json`、`content.json` 及其中的个人数据：姓名、简介、联系方式、教育与工作经历、项目描述 | **版权保留**，不在开源协议范围内 |
+| 所有个人照片、头像、项目截图 —— 包括以 base64 内嵌在 `config/` JSON 里的图片，以及 `public/` 下的图片文件 | **版权保留**，不在开源协议范围内 |
+
+如果你 fork 了本项目，**请在发布之前把 `config/` 里的内容整体换成你自己的**。
+那三个 JSON 文件的设计初衷就是让这件事变得简单，具体做法见
+[Fork 之后怎么改成自己的](#fork-之后怎么改成自己的)。把我的个人内容或照片继续
+挂在你自己的站点上，不在 Apache 协议的授权范围内，我也没有在这里授予这项权利。
+
+第三方依赖各自沿用它们自己的许可证，详见 `package.json` 和 `node_modules` 里的
+元数据。
+
+### 改动代码时 Apache 2.0 对你的要求
+
+Apache 2.0 是宽松协议，但跟 MIT 不同，它有两条容易被忽略的义务：
+
+1. **必须标注你改过哪些文件。** 第 4(b) 条要求被修改的文件带有显著声明，说明该
+   文件被你改动过。实际做法：在你改过的源文件顶部加一行，比如
+   `// Modified 2026 by <你的名字>：<一句话说明改了什么>`。
+2. **必须保留你收到的各项声明。** 第 4(a)、4(d) 条要求你保留 `LICENSE` 文件，
+   保留源码中已有的版权、专利、商标和署名声明；如果项目里有 `NOTICE` 文件，
+   还要把其中的署名文本带进你的分发物里。本项目目前**没有 `NOTICE` 文件**；
+   将来如果加了，这条要求同样适用。
+
+这两条都不妨碍你商用，也不要求你把自己的改动开源。

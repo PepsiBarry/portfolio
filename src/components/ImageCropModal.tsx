@@ -333,7 +333,7 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
         </div>
 
         {shape === 'polygon' && (
-          <div className="flex items-center justify-center gap-2 text-xs text-ink-soft">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-ink-soft">
             <span>已描 {polygon.length} 个点，点击取景区域继续描点，拖动圆点可微调位置</span>
             <button
               type="button"
@@ -354,8 +354,10 @@ export default function ImageCropModal({ file, defaultShape = 'square', onCancel
           </div>
         )}
 
-        {/* 旋转 + 预览 */}
-        <div className="flex items-center gap-4">
+        {/* 旋转 + 预览。窄窗口（375px 手机竖屏）下这一行放不下时必须换行往下堆，
+            不能横着撑出去——它在内容区里，撑宽会连带触发横向滚动条，而不是
+            自己缩窄 */}
+        <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
             onClick={() => setRotation((r) => (r + 90) % 360)}

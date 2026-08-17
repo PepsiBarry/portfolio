@@ -22,17 +22,17 @@
       og:image 已经有了：public/og-cover.jpg（1200x630，50KB，代码生成的
       深蓝星空封面，跟站点的"星空宇宙"背景预设同一套视觉语言）。
 
-      ⚠️ **部署后必须把下面两处的域名换成真实域名**（第十一轮 11-5）：
+      域名已填成真实域名 zhaobaiwen.com（第十一轮，此前是占位的 example.com）。
       og:image 和 og:url 都要求**绝对 URL**，相对路径在微信里会直接显示成
-      没有配图。占位域名 example.com 的效果跟没填是一样的，但至少标签结构
-      是齐的，改的时候只用替换域名不用重新研究要写哪些标签。
+      没有配图——所以这三处（og:image / og:url / twitter:image）必须是带域名的
+      完整地址，**fork 本项目的人要换成自己的域名**。
       具体步骤见 docs/DEPLOY.md 的"分享预览图"一节。
     -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://example.com/og-cover.jpg" />
+    <meta property="og:image" content="https://zhaobaiwen.com/og-cover.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:url" content="https://example.com/" />
+    <meta property="og:url" content="https://zhaobaiwen.com/" />
     <meta property="og:title" content="赵柏闻 - 作品集" />
     <meta
       property="og:description"
@@ -42,7 +42,7 @@
     <!-- 有了 1200x630 的封面之后用 summary_large_image，预览图会是大图而不是
          右侧一个小方块 -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="https://example.com/og-cover.jpg" />
+    <meta name="twitter:image" content="https://zhaobaiwen.com/og-cover.jpg" />
     <meta name="twitter:title" content="赵柏闻 - 作品集" />
     <meta
       name="twitter:description"

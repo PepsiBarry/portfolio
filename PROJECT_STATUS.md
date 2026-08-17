@@ -252,9 +252,10 @@ commit，具体提交记录见 `git log`。
       检测），但要在手机上看到 GIF 真的动，必须 HTTPS 部署后再测。
     项目里没有使用 `crypto.subtle` / `navigator.clipboard` /
     `navigator.mediaDevices` / ServiceWorker / Notification，不受影响。
-20. **`index.html` 里的 og:image / og:url / twitter:image 用的是占位域名**
-    `https://example.com`。Open Graph 要求绝对 URL，**部署时必须替换成真实
-    域名**，否则分享到微信没有预览图。步骤写在 `docs/DEPLOY.md` 里。
+20. ~~**`index.html` 里的 og:image / og:url / twitter:image 用的是占位域名**~~
+    **已解决（第十一轮）**：三处都已填成真实域名 `https://zhaobaiwen.com`。
+    Open Graph 要求绝对 URL，**fork 本项目的人仍然要换成自己的域名**，
+    否则分享到微信没有预览图。步骤写在 `docs/DEPLOY.md` 里。
 
 ## 下一步建议方向
 
