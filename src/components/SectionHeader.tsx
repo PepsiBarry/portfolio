@@ -16,8 +16,15 @@
  * 被拖拽/缩放（它不是"内容"，挪动它没有意义）。因为不参与 layoutModules
  * 状态，也就不会被"导出配置"写进 layout.json、不会出现在回收箱里——
  * 纯粹是渲染时按固定网格坐标算出来的装饰性表头。
+ *
+ * 第二十八轮：接入跟模块共用的一套毛玻璃/透明背景系统（`.content-module
+ * surface-${surfaceMode}`，见 index.css），以及可选的固定文字颜色。两者
+ * 都是"存在与否即用户是否显式指定过"——不存在就跟随主题/默认透明，这跟
+ * CanvasElement.color、模块的 surfaceOpacity/surfaceBlur 是同一套约定，
+ * 不需要单独的迁移逻辑。
  */
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
+import type { ModuleSurfaceMode } from '../configSchema'
 
 interface SectionHeaderProps {
   label: string
@@ -29,11 +36,38 @@ interface SectionHeaderProps {
   onEdit?: () => void
   /** 编辑模式下双击标题直接改字，提交后跟随 layout.json 导出。 */
   onLabelChange?: (label: string) => void
+  /** 背景模式；缺失按 transparent 处理，跟模块默认值一致。 */
+  surfaceMode?: ModuleSurfaceMode
+  surfaceOpacity?: number
+  surfaceBlur?: number
+  /** 固定文字颜色；不传就跟随主题（text-ink-soft 令牌）。 */
+  textColor?: string
+  onTextColorChange?: (color: string | undefined) => void
+  /** "选择模块应用毛玻璃"批量点选模式：跟 GridCanvasModule 的同名 prop
+   *  是同一套状态，标题栏和模块共用一个目标选择流程。 */
+  isAppearanceSelectionMode?: boolean
+  isAppearanceSelected?: boolean
+  onAppearanceTargetToggle?: () => void
 }
 
-export default function SectionHeader({ label, isEditMode, onAdd, onEdit, onLabelChange }: SectionHeaderProps) {
+export default function SectionHeader({
+  label,
+  isEditMode,
+  onAdd,
+  onEdit,
+  onLabelChange,
+  surfaceMode = 'transparent',
+  surfaceOpacity,
+  surfaceBlur,
+  textColor,
+  onTextColorChange,
+  isAppearanceSelectionMode = false,
+  isAppearanceSelected = false,
+  onAppearanceTargetToggle,
+}: SectionHeaderProps) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(label)
+  const showControls = isEditMode && !isAppearanceSelectionMode
   const commit = () => {
     const next = draft.trim()
     if (next) onLabelChange?.(next)
@@ -41,7 +75,29 @@ export default function SectionHeader({ label, isEditMode, onAdd, onEdit, onLabe
     setEditing(false)
   }
   return (
-    <div className="flex h-full w-full items-center justify-between gap-2 px-1">
+    <div
+      // 目标点选模式下整条标题栏本身就是点击目标，不再放行内部按钮/双击改字——
+      // 跟 GridCanvasModule 的 onClickCapture 是同一个模式，见那边的注释。
+      onClickCapture={isAppearanceSelectionMode ? (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onAppearanceTargetToggle?.()
+      } : undefined}
+      style={{
+        '--module-instance-opacity': surfaceOpacity,
+        '--module-instance-blur': surfaceBlur === undefined ? undefined : `${surfaceBlur}px`,
+      } as CSSProperties}
+      className={`content-module surface-${surfaceMode} relative flex h-full w-full items-center justify-between gap-2 rounded px-2 ${
+        isAppearanceSelectionMode ? 'cursor-pointer outline outline-1 outline-dashed outline-offset-2 outline-line-strong' : ''
+      } ${isAppearanceSelected ? 'ring-2 ring-accent ring-offset-2 ring-offset-page' : ''}`}
+    >
+      {isAppearanceSelectionMode && (
+        <span className={`pointer-events-none absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full border px-2 py-0.5 text-[11px] shadow-sm ${
+          isAppearanceSelected ? 'border-accent bg-accent text-accent-ink' : 'border-line-strong bg-elevated text-ink'
+        }`}>
+          {isAppearanceSelected ? '✓ 已选择' : '点击选择'}
+        </span>
+      )}
       {editing ? (
         <input
           autoFocus
@@ -52,20 +108,42 @@ export default function SectionHeader({ label, isEditMode, onAdd, onEdit, onLabe
             if (event.key === 'Escape') { setDraft(label); setEditing(false) }
           }}
           onBlur={commit}
-          className="min-w-0 flex-1 border-b border-accent bg-transparent text-sm font-semibold tracking-wide text-ink outline-none"
+          style={{ color: textColor }}
+          className="min-w-0 flex-1 border-b border-accent bg-transparent text-sm font-semibold tracking-wide outline-none"
           aria-label="编辑区块标题"
         />
       ) : (
         <h2
-          className={`grid-drag-handle min-w-0 flex-1 truncate text-sm font-semibold tracking-wide text-ink-soft ${isEditMode ? 'cursor-move' : ''}`}
-          onDoubleClick={isEditMode ? () => { setDraft(label); setEditing(true) } : undefined}
+          className={`grid-drag-handle min-w-0 flex-1 truncate text-sm font-semibold tracking-wide ${textColor ? '' : 'text-ink-soft'} ${isEditMode ? 'cursor-move' : ''}`}
+          style={{ color: textColor }}
+          onDoubleClick={showControls ? () => { setDraft(label); setEditing(true) } : undefined}
           title={isEditMode ? '拖动移动；双击改标题' : undefined}
         >
           {label}
         </h2>
       )}
-      {isEditMode && (
+      {showControls && (
         <div className="flex flex-none items-center gap-1">
+          <label className="flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded border border-line text-ink-soft hover:bg-elevated" title="标题文字颜色">
+            <input
+              type="color"
+              value={textColor ?? '#94a3b8'}
+              onChange={(event) => onTextColorChange?.(event.target.value)}
+              className="h-4 w-4 cursor-pointer border-none bg-transparent p-0"
+              aria-label="标题文字颜色"
+            />
+          </label>
+          {textColor && (
+            <button
+              type="button"
+              onClick={() => onTextColorChange?.(undefined)}
+              title="标题文字颜色回到跟随主题"
+              aria-label="标题文字颜色回到跟随主题"
+              className="flex h-7 w-7 flex-none items-center justify-center rounded border border-line text-xs text-ink-soft hover:bg-elevated hover:text-ink"
+            >
+              ↺
+            </button>
+          )}
           {onEdit && (
             <button
               type="button"

@@ -600,8 +600,14 @@ function App() {
   const [downloadConfigOnExit, setDownloadConfigOnExit] = useState(false)
   /** 模块卡片透明度/毛玻璃（全局外观设置，存进 profile.json 跟着导出） */
   const moduleAppearance = profileData.moduleAppearance ?? DEFAULT_MODULE_APPEARANCE
-  const glassTargetModules = layoutModules.filter((module) => glassTargetIds.has(module.moduleId))
-  const firstGlassTarget = glassTargetModules[0]
+  // "选择模块应用毛玻璃"的目标是模块和标题栏的并集（第二十八轮起）：两类
+  // id 命名空间不重叠（moduleId 形如 "project-1"，标题栏 id 形如
+  // "section-project"），共用同一个 Set 不会互相踩踏。这里只取"第一个
+  // 命中的目标"，用它已有的 opacity/blur 作为滑杆默认值——跟批量应用时
+  // "不区分目标类型统一写入"是同一个思路，看哪个先命中就用哪个，不用
+  // 关心具体类型。
+  const firstGlassTarget = layoutModules.find((module) => glassTargetIds.has(module.moduleId))
+    ?? sectionHeaders.find((header) => glassTargetIds.has(header.id))
   const glassEditorAppearance = firstGlassTarget
     ? {
         opacity: firstGlassTarget.surfaceOpacity ?? moduleAppearance.opacity,
@@ -1044,10 +1050,15 @@ function App() {
     setIsGlassSelectionMode((previous) => !previous)
   }
 
+  // 目标集合是模块和标题栏的并集（见上面 firstGlassTarget 的注释），
+  // 两处写入都要各自过一遍：一个 id 只可能命中其中一边，互不影响。
   const applySurfaceModeToGlassTargets = (surfaceMode: ModuleSurfaceMode) => {
     if (glassTargetIds.size === 0) return
     setLayoutModules((previous) => previous.map((module) =>
       glassTargetIds.has(module.moduleId) ? { ...module, surfaceMode } : module,
+    ))
+    setSectionHeaders((previous) => previous.map((header) =>
+      glassTargetIds.has(header.id) ? { ...header, surfaceMode } : header,
     ))
   }
 
@@ -1060,6 +1071,11 @@ function App() {
       glassTargetIds.has(module.moduleId)
         ? { ...module, surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
         : module,
+    ))
+    setSectionHeaders((previous) => previous.map((header) =>
+      glassTargetIds.has(header.id)
+        ? { ...header, surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
+        : header,
     ))
   }
 
@@ -1465,7 +1481,7 @@ function App() {
                     appearance={glassEditorAppearance}
                     onAppearanceChange={handleGlassEditorAppearanceChange}
                     isModuleSelectionMode={isGlassSelectionMode}
-                    selectedModuleCount={glassTargetModules.length}
+                    selectedModuleCount={glassTargetIds.size}
                     onToggleModuleSelectionMode={toggleGlassSelectionMode}
                     onClearModuleSelection={() => setGlassTargetIds(new Set())}
                     onApplySelectedSurfaceMode={applySurfaceModeToGlassTargets}
@@ -1768,6 +1784,14 @@ function App() {
                       ? () => activateModuleByKind(section.kind)
                       : undefined
                   }
+                  surfaceMode={header.surfaceMode}
+                  surfaceOpacity={header.surfaceOpacity}
+                  surfaceBlur={header.surfaceBlur}
+                  textColor={header.textColor}
+                  onTextColorChange={(textColor) => setSectionHeaders((previous) => previous.map((item) => item.id === header.id ? { ...item, textColor } : item))}
+                  isAppearanceSelectionMode={isGlassSelectionMode}
+                  isAppearanceSelected={glassTargetIds.has(header.id)}
+                  onAppearanceTargetToggle={() => toggleGlassTarget(header.id)}
                 />
               </div>
               )

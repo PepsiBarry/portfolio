@@ -65,6 +65,14 @@ export interface SectionHeaderLayout {
   y: number
   w: number
   h: number
+  /** 标题栏自己的背景模式；跟模块共用同一套"选择模块应用毛玻璃"流程和
+   *  同一组 CSS class（第二十八轮）。缺失时按 transparent 处理。 */
+  surfaceMode?: ModuleSurfaceMode
+  surfaceOpacity?: number
+  surfaceBlur?: number
+  /** 标题文字的固定颜色；不存在就跟随主题（同 CanvasElement.color 的
+   *  "存在与否即用户是否显式指定过"这套约定）。 */
+  textColor?: string
 }
 
 export interface LayoutConfig {
@@ -179,7 +187,22 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
       const id = str(item.id)
       const label = str(item.label)
       if (!id || !label) return null
-      return { id, label, x: num(item.x, 0), y: num(item.y, 0), w: Math.max(2, num(item.w, 6)), h: Math.max(1, num(item.h, 1)) }
+      return {
+        id,
+        label,
+        x: num(item.x, 0),
+        y: num(item.y, 0),
+        w: Math.max(2, num(item.w, 6)),
+        h: Math.max(1, num(item.h, 1)),
+        surfaceMode: item.surfaceMode === 'glass' || item.surfaceMode === 'transparent' ? item.surfaceMode : undefined,
+        surfaceOpacity: typeof item.surfaceOpacity === 'number' && Number.isFinite(item.surfaceOpacity)
+          ? Math.min(1, Math.max(MIN_MODULE_OPACITY, item.surfaceOpacity))
+          : undefined,
+        surfaceBlur: typeof item.surfaceBlur === 'number' && Number.isFinite(item.surfaceBlur)
+          ? Math.min(20, Math.max(0, item.surfaceBlur))
+          : undefined,
+        textColor: typeof item.textColor === 'string' && item.textColor ? item.textColor : undefined,
+      }
     })
     .filter((item): item is SectionHeaderLayout => item !== null)
 
