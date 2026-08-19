@@ -59,6 +59,11 @@ interface BackgroundPickerProps {
   /** 模块卡片透明度/毛玻璃设置（全局外观，不属于任何一种背景类型） */
   appearance: ModuleAppearance
   onAppearanceChange: (appearance: ModuleAppearance) => void
+  isModuleSelectionMode: boolean
+  selectedModuleCount: number
+  onToggleModuleSelectionMode: () => void
+  onClearModuleSelection: () => void
+  onApplySelectedSurfaceMode: (mode: 'glass' | 'transparent') => void
   /** 壁纸收藏（App 持有），透传给 UnsplashPanel */
   favorites: UnsplashFavorite[]
   onToggleFavorite: (photo: UnsplashPhoto) => void
@@ -74,6 +79,11 @@ export default function BackgroundPicker({
   onChange,
   appearance,
   onAppearanceChange,
+  isModuleSelectionMode,
+  selectedModuleCount,
+  onToggleModuleSelectionMode,
+  onClearModuleSelection,
+  onApplySelectedSurfaceMode,
   favorites,
   onToggleFavorite,
   onRemoveFavorite,
@@ -179,8 +189,59 @@ export default function BackgroundPicker({
         放在 tab 之上、对所有 tab 都可见——它不属于任何一种背景类型。
       */}
       <div className="mb-3 space-y-1.5 border-b border-line pb-3">
+        <div className="rounded border border-line bg-elevated/80 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-ink">模块毛玻璃</p>
+              <p className="mt-0.5 text-[11px] text-ink-soft">已选择 {selectedModuleCount} 个模块</p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={isModuleSelectionMode}
+              onClick={onToggleModuleSelectionMode}
+              className={`min-h-9 rounded border px-3 text-xs ${
+                isModuleSelectionMode
+                  ? 'border-accent bg-accent text-accent-ink'
+                  : 'border-line-strong bg-surface text-ink hover:bg-elevated'
+              }`}
+            >
+              {isModuleSelectionMode ? '完成选择' : '选择模块'}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
+            {isModuleSelectionMode
+              ? '现在直接点击画布中的模块，可连续多选或取消；项目卡片不参与。'
+              : '先选择要处理的模块，再统一应用毛玻璃、透明背景和参数。'}
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              disabled={selectedModuleCount === 0}
+              onClick={() => onApplySelectedSurfaceMode('glass')}
+              className="min-h-9 rounded border border-accent bg-accent-soft px-1 text-[11px] text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              应用毛玻璃
+            </button>
+            <button
+              type="button"
+              disabled={selectedModuleCount === 0}
+              onClick={() => onApplySelectedSurfaceMode('transparent')}
+              className="min-h-9 rounded border border-line-strong bg-surface px-1 text-[11px] text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              设为透明
+            </button>
+            <button
+              type="button"
+              disabled={selectedModuleCount === 0}
+              onClick={onClearModuleSelection}
+              className="min-h-9 rounded border border-line bg-transparent px-1 text-[11px] text-ink-soft disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              清空选择
+            </button>
+          </div>
+        </div>
         <label className="flex items-center gap-2 text-xs text-ink-soft">
-          <span className="flex-none">模块透明度</span>
+          <span className="flex-none">{selectedModuleCount > 0 ? '所选模块不透明度' : '默认玻璃不透明度'}</span>
           <input
             type="range"
             min={opacityFloor}
@@ -189,32 +250,31 @@ export default function BackgroundPicker({
             value={appearance.opacity}
             onChange={(e) => onAppearanceChange({ ...appearance, opacity: Number(e.target.value) })}
             className="min-w-0 flex-1 accent-[var(--accent)]"
-            title="调低之后背景图会透过模块卡片显示；文字和边框始终保持不透明"
+            title="作为所有未单独设置的毛玻璃模块默认值；文字和边框始终保持不透明"
           />
           <span className="w-9 flex-none text-right tabular-nums">
             {Math.round(appearance.opacity * 100)}%
           </span>
         </label>
-        {appearance.opacity < 1 && (
-          <label className="flex items-center gap-2 text-xs text-ink-soft">
-            <span className="flex-none">毛玻璃模糊</span>
-            <input
-              type="range"
-              min={0}
-              max={20}
-              step={1}
-              value={appearance.blur}
-              onChange={(e) => onAppearanceChange({ ...appearance, blur: Number(e.target.value) })}
-              className="min-w-0 flex-1 accent-[var(--accent)]"
-              title="背景越花，模糊调得越大，卡片上的文字越好读"
-            />
-            <span className="w-9 flex-none text-right tabular-nums">{appearance.blur}px</span>
-          </label>
-        )}
+        <label className="flex items-center gap-2 text-xs text-ink-soft">
+          <span className="flex-none">{selectedModuleCount > 0 ? '所选模块模糊' : '默认玻璃模糊'}</span>
+          <input
+            type="range"
+            min={0}
+            max={20}
+            step={1}
+            value={appearance.blur}
+            onChange={(e) => onAppearanceChange({ ...appearance, blur: Number(e.target.value) })}
+            className="min-w-0 flex-1 accent-[var(--accent)]"
+            title="背景越花，模糊调得越大，未单独设置的玻璃模块都会同步变化"
+          />
+          <span className="w-9 flex-none text-right tabular-nums">{appearance.blur}px</span>
+        </label>
         <p className="text-[11px] leading-relaxed text-ink-muted">
-          {appearance.opacity >= 1
-            ? '默认不透明。调低可以让背景透过模块显示，做出玻璃质感。'
-            : `当前主题下最低只能调到 ${Math.round(opacityFloor * 100)}%——再低文字就压在背景细节上了。浅色主题是深色文字，需要更高的底色才盖得住照片暗部。文字和边框始终不透明。`}
+          {selectedModuleCount > 0
+            ? `滑块会统一写入当前选中的 ${selectedModuleCount} 个模块；先点“应用毛玻璃”即可立即看到效果。`
+            : '未选择模块时，这两个值是以后应用毛玻璃时使用的默认值。'}
+          当前主题下最低只能调到 {Math.round(opacityFloor * 100)}%，文字和边框始终不透明。
         </p>
       </div>
 

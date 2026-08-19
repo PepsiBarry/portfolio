@@ -1,0 +1,52 @@
+{
+  "uml-class-diagram": {
+    "fallback": "png",
+    "width": 1439,
+    "height": 1790
+  },
+  "sequence-login": {
+    "fallback": "png",
+    "width": 1269,
+    "height": 1260
+  },
+  "sequence-operator": {
+    "fallback": "png",
+    "width": 1267,
+    "height": 1343
+  },
+  "sequence-admin": {
+    "fallback": "png",
+    "width": 1267,
+    "height": 1214
+  },
+  "lockout-alert": {
+    "fallback": "png",
+    "width": 627,
+    "height": 410
+  },
+  "xml-import-result": {
+    "fallback": "png",
+    "width": 927,
+    "height": 559
+  },
+  "quality-report": {
+    "fallback": "png",
+    "width": 931,
+    "height": 564
+  },
+  "health-diagnostic": {
+    "fallback": "png",
+    "width": 930,
+    "height": 560
+  },
+  "sql-security-block": {
+    "fallback": "png",
+    "width": 946,
+    "height": 550
+  },
+  "fault-timeline-log": {
+    "fallback": "png",
+    "width": 931,
+    "height": 560
+  }
+}

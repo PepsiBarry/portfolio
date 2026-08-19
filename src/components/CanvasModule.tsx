@@ -1,7 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Stage, Layer, Rect, Transformer } from 'react-konva'
 import type Konva from 'konva'
-import { CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from '../templates'
+import { getDesignSize } from '../templates'
 import type { Box } from '../alignmentGuides'
 import { processImageFile, formatBytes, type ImagePurpose } from '../imageProcessing'
 import type { CropShape } from '../imageCrop'
@@ -22,11 +23,16 @@ import EditableImage from './EditableImage'
 import GuideOverlay from './GuideOverlay'
 import TextEditOverlay from './TextEditOverlay'
 import CanvasToolbar from './CanvasToolbar'
+import TravelRouteWidget from './TravelRouteWidget'
+import CalendarWidget from './CalendarWidget'
+import ClockWidget from './ClockWidget'
+import InlineChipWidget from './InlineChipWidget'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
   type ContentKind,
   type ContentSeed,
+  type ContentItemSeed,
 } from '../types'
 
 /** 裁切面板懒加载（第七轮）：只有编辑模式下真的选了一张图才用得到，
@@ -103,14 +109,29 @@ interface CanvasModuleProps {
   /** 点击"保存"时把当前 elements 上报给上层，写进 App.tsx 内存里的 profileData/contentData */
   onSave: (elements: CanvasElement[]) => void
   /**
-   * 是否处于站主编辑模式（由 App.tsx 按 URL 参数 ?edit=1 判定，见其顶部注释）。
+   * 是否处于站主编辑模式（由 App.tsx 根据受 Nginx Basic Auth 保护的 `/edit`
+   * 路径判定，见其顶部注释）。
    * false 时是访客浏览模式：隐藏工具栏/保存/Delete 删除/Transformer 选中框，
    * 画布元素也不可拖拽/缩放/编辑，只展示内容本身。
    */
   isEditMode: boolean
+  /** 当前模块是否被外置编辑器选中；未选中时仍按访客样式预览，但不接收画布编辑事件 */
+  isActiveEditor?: boolean
+  /** 新建模块时选中的视觉模板；已有 canvasElements 不会被模板切换覆盖 */
+  templateId?: string
+  /** 非项目模块去掉常驻矩形内壳，仅在编辑时显示辅助边界。 */
+  isBareSurface?: boolean
+  /** 兴趣/坐标标签的内联编辑结果，直接回写小组件种子数据。 */
+  onWidgetChipsChange?: (chips: string[]) => void
+  /** 详情入口作为可拖动文字元素放进画布，而不是固定在模块底部。 */
+  detail?: { href: string; label: string } | null
+  /** RGL 固定高度格才允许按高度扩展画布；纵向自然流模式不参与，避免自增高。 */
+  fillHeight?: boolean
+  widgetChipPositions?: Record<string, { x: number; y: number }>
+  onWidgetChipPositionsChange?: (positions: Record<string, { x: number; y: number }>) => void
 }
 
-export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode }: CanvasModuleProps) {
+export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode, isActiveEditor = false, templateId, isBareSurface = false, onWidgetChipsChange, detail = null, fillHeight = true, widgetChipPositions, onWidgetChipPositionsChange }: CanvasModuleProps) {
   // 画布工具层的颜色（选中框/控制柄/框选矩形）。Konva 画在 canvas 上，
   // 不认 CSS 变量，得先解析成具体值——见 src/canvasTheme.ts
   const colors = useCanvasColors()
@@ -144,7 +165,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const [history, dispatch] = useReducer(
     elementsReducer,
     undefined,
-    () => createElementsState(loadInitialElements(moduleId, contentKind, seed)),
+    () => createElementsState(loadInitialElements(moduleId, contentKind, seed, templateId)),
   )
   const elements = history.present
 
@@ -177,6 +198,17 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const [editingId, setEditingId] = useState<string | null>(null)
   const editOverlayRef = useRef<HTMLDivElement>(null)
 
+  // 画布元素的变化实时同步给 App。此前要点每张卡片里的“保存”，会让编辑
+  // 界面和访客预览脱节；现在编辑器在卡片外，所有改变立即进入全局草稿，
+  // 最终由页面顶部“保存并退出”统一持久化。
+  const onSaveRef = useRef(onSave)
+  useEffect(() => {
+    onSaveRef.current = onSave
+  }, [onSave])
+  useEffect(() => {
+    onSaveRef.current(elements)
+  }, [elements])
+
   // 未保存改动提示（UX_REVIEW.md F3）：elements 变化就置 true，点"保存"成功
   // 后置回 false（handleSave 里同步更新下面这个基准 ref）。用"当前 elements
   // 是否还是同一个引用"来判断有没有变化，而不是"用没用过一次 useEffect"这种
@@ -198,6 +230,8 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // 点击"保存"后短暂反馈成功/失败，2 秒后自动回到默认态（UX_REVIEW.md F12）——
   // 不动 handleSave 里原有的 console.log/localStorage 逻辑，只是叠加一层 UI 状态
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle')
+  // 统一编辑器改为自动同步；保留旧的本机缓存函数以兼容后续“手动保存草稿”入口。
+  void saveStatus
   /** localStorage 不可用时的提示（第八轮 8-4）。不自动消失——这是需要用户
    *  真正采取行动（去导出配置）的信息，闪一下就没了等于没说 */
   const [storageWarning, setStorageWarning] = useState<string | null>(null)
@@ -214,14 +248,63 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // Stage 本身固定用设计尺寸渲染，元素坐标永远在这个坐标系里，不随容器
   // 变化——所有依赖"画布尺寸"做计算的地方（对齐辅助线、间距提示线）继续
   // 传这个常量就行，语义上等同于以前的"当前画布尺寸"，只是现在它不再变化。
-  const stageSize = { width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT }
+  //
+  // 第十六轮起这个尺寸不再是全站唯一一个 440x260：小组件按自己的
+  // templateId 用更小的设计画布（见 templates.ts 的 getDesignSize()），
+  // 这样小组件的文字是"本来就设计成这么大"，不是"跟项目卡片共用同一套
+  // 坐标系、只是显示时被整体缩小"——后者会让小组件在默认的窄网格宽度下
+  // 缩得太小，字看不清。contentKind/templateId 在一个模块实例的生命周期
+  // 内不会变，这里不需要用 useMemo。
+  const baseStageSize = getDesignSize(contentKind, templateId)
+
+  // 详情链接使用普通 text 元素，因此拥有与任何标题/正文相同的选择、拖动、
+  // 缩放能力；唯一新增语义是访客模式点击会进入对应详情页。
+  useEffect(() => {
+    if (!detail) return
+    const detailId = `${moduleId}:detail-link`
+    setElements((previous) => {
+      const existing = previous.find((element) => element.id === detailId)
+      if (existing) {
+        return existing.content === detail.label && existing.linkHref === detail.href
+          ? previous
+          : previous.map((element) => element.id === detailId ? { ...element, content: detail.label, linkHref: detail.href } : element)
+      }
+      return [...previous, {
+        id: detailId,
+        type: 'text',
+        x: Math.max(14, baseStageSize.width - 172),
+        y: Math.max(14, baseStageSize.height - 34),
+        width: 158,
+        height: 24,
+        rotation: 0,
+        content: detail.label,
+        fontSize: 13,
+        backgroundColor: 'chip-neutral',
+        cornerRadius: 8,
+        linkHref: detail.href,
+        zIndex: previous.length ? Math.max(...previous.map((element) => element.zIndex)) + 1 : 1,
+      }]
+    })
+  }, [detail, moduleId, baseStageSize.height, baseStageSize.width, setElements])
 
   // 真正随容器变化的只有"整体显示缩放比例"：用 ResizeObserver 量外层容器
   // 的实际宽度，换算成 scale 之后通过 CSS transform 整体缩放画布内容
   // （不改变任何元素坐标）。不管 CanvasModule 是独立使用还是被塞进
   // react-grid-layout 的网格项里，缩放都会跟随它所在容器的宽度变化。
+  const moduleFrameRef = useRef<HTMLDivElement>(null)
   const canvasAreaRef = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
+  const [frameSize, setFrameSize] = useState({ width: baseStageSize.width, height: baseStageSize.height })
+  const scale = Math.min(
+    computeScale(frameSize.width, baseStageSize.width),
+    fillHeight ? computeScale(frameSize.height, baseStageSize.height) : 1,
+  )
+  // 宽/高任一方向扩展时都把可编辑坐标系扩到外框边缘。缩小仍按设计画布
+  // 等比缩放，防止内容被压扁或裁掉；放大后新增的区域是真实可放文字/图片的
+  // 画布，不是只有蓝框变大的占位空白。
+  const stageSize = {
+    width: Math.max(baseStageSize.width, frameSize.width / scale),
+    height: Math.max(baseStageSize.height, fillHeight ? frameSize.height / scale : baseStageSize.height),
+  }
 
   /**
    * 先同步量一次，再交给 ResizeObserver 跟踪后续变化。
@@ -237,17 +320,21 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
    * 浏览器还没绘制第一帧，不依赖任何异步投递。
    */
   useLayoutEffect(() => {
-    const el = canvasAreaRef.current
+    const el = moduleFrameRef.current
     if (!el) return
-    setScale(computeScale(el.clientWidth))
+    const syncFrame = () => setFrameSize({ width: el.clientWidth || baseStageSize.width, height: el.clientHeight || baseStageSize.height })
+    syncFrame()
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
-      setScale(computeScale(entry.contentRect.width))
+      setFrameSize({ width: entry.contentRect.width || baseStageSize.width, height: entry.contentRect.height || baseStageSize.height })
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+    // stageSize.width 由 contentKind/templateId 决定，在一个模块实例的
+    // 生命周期内不会变，仍然把它列进依赖数组只是让 exhaustive-deps 静音，
+    // 不会引入真正的重新订阅。
+  }, [baseStageSize.height, baseStageSize.width])
 
   /**
    * 修改某个元素的若干字段。第三个参数是历史栈的合并标识（见
@@ -628,6 +715,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       setStorageWarning('当前环境无法自动保存（存储已满或被浏览器禁用）。改动仍在页面里，请及时点"导出配置"。')
     }
   }
+  void handleSave
 
   /**
    * 新增元素统一走这里：默认位置如果跟已有内容明显重叠就稍微错开
@@ -640,7 +728,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     const id = createElementId(partial.type)
     setElements((prev) => {
       const maxZIndex = prev.length ? Math.max(...prev.map((el) => el.zIndex)) : 0
-      const { x, y } = findNonOverlappingPosition(partial, prev)
+      const { x, y } = findNonOverlappingPosition(partial, prev, stageSize.width, stageSize.height)
       return [...prev, { ...partial, id, x, y, zIndex: maxZIndex + 1 }]
     })
     setSelectedIds([id])
@@ -671,6 +759,18 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
       content: PLACEHOLDER_IMAGE_CONTENT,
       lockAspectRatio: true,
     })
+  }
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0) return
+    const message =
+      selectedIds.length > 1
+        ? `确定要删除选中的 ${selectedIds.length} 个元素吗？（可用 Ctrl+Z 撤销）`
+        : '确定要删除这个元素吗？（可用 Ctrl+Z 撤销）'
+    if (!window.confirm(message)) return
+    const doomed = new Set(selectedIds)
+    setElements((prev) => prev.filter((el) => !doomed.has(el.id)))
+    setSelectedIds([])
   }
 
   const editingElement = elements.find((el) => el.id === editingId) ?? null
@@ -739,18 +839,46 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
     ? normalizeMarquee({ x: marquee.startX, y: marquee.startY }, { x: marquee.x, y: marquee.y })
     : null
 
+  // 上下文编辑器是双击后才插入 DOM 的。不能只在 render 当下 document.getElementById：
+  // 那一刻浮层可能尚未 commit，首次双击会找不到工具栏宿主。用 layout effect 在
+  // 同一帧 DOM 提交后再连接，切换模块时也会自动迁到新的浮层。
+  const [editorToolsHost, setEditorToolsHost] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (!isEditMode || !isActiveEditor) {
+      setEditorToolsHost(null)
+      return
+    }
+    setEditorToolsHost(document.getElementById('module-editor-tools'))
+  }, [isEditMode, isActiveEditor])
+  const isTravelRouteWidget = contentKind === 'widget' && templateId === 'travel-map'
+  const travelSeed = isTravelRouteWidget ? (seed as ContentItemSeed) : null
+  // 日历/时钟小组件（第十七轮）：跟旅行航迹同一个模式——实际画面是叠在
+  // Stage 上面的纯 SVG 组件，不是 elements[] 里的自由画布元素
+  const isCalendarWidget = contentKind === 'widget' && templateId === 'calendar'
+  const isClockWidget = contentKind === 'widget' && templateId === 'clock'
+  const isInlineChipWidget = contentKind === 'widget' && (templateId === 'interests' || templateId === 'location')
+  const widgetAccentColor = (isCalendarWidget || isClockWidget) ? (seed as ContentItemSeed).accentColor : undefined
+  const inlineChips = isInlineChipWidget
+    ? (templateId === 'location'
+      ? (seed as ContentItemSeed).oneLiner.split('\n').map((item) => item.trim()).filter(Boolean)
+      : (seed as ContentItemSeed).oneLiner.split(/[·,，、\n]/).map((item) => item.trim()).filter(Boolean))
+    : []
+
   return (
     // 编辑模式下有未保存改动时边框变橙色（UX_REVIEW.md F3）——编辑到一半还没点
     // "保存"是很容易发生的中间状态，之前没有任何视觉区分，容易让人误以为已经
     // 存了、刷新/切换页面就会丢掉这次改动（localStorage 兜底不丢，但用户自己
     // 不知道这件事）。访客模式没有编辑能力，不需要这个提示。
     <div
+      ref={moduleFrameRef}
       // 记录指针是否停在这个模块上，供 Ctrl+A / Ctrl+V 判断"作用于哪个模块"
       // （第十轮）。页面上有七个模块，不判断的话按一次会七个一起响应
       onMouseEnter={() => (isPointerInsideRef.current = true)}
       onMouseLeave={() => (isPointerInsideRef.current = false)}
-      className={`flex h-full w-full flex-col gap-2 overflow-hidden rounded-lg border p-2 ${
-        isEditMode && isDirty ? 'border-warning' : 'border-line'
+      className={`flex h-full w-full flex-col gap-2 overflow-visible ${isBareSurface ? 'p-0' : 'rounded-lg border p-2'} ${
+        isBareSurface
+          ? isEditMode && isActiveEditor && isDirty ? 'outline outline-1 outline-warning' : ''
+          : isEditMode && isActiveEditor && isDirty ? 'border-warning' : 'border-line'
       }`}
     >
       {/* localStorage 不可用的提示（8-4）。不自动消失，也给一个手动关闭的
@@ -771,44 +899,8 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           </button>
         </div>
       )}
-      {/*
-        工具栏 + 画布放进一个**自己滚动**的中间区，"保存"按钮作为它的兄弟
-        节点钉在模块底部（方案 A）。
-
-        起因是一个跟第一轮不同成因的溢出：模块外层是 `h-full`（高度由
-        react-grid-layout 写死）+ `overflow-hidden`，而这条内联工具栏是会
-        **变高**的——选中图片元素时多出"锁定比例"和"图片描述"两行（各
-        min-h-44px，合计约 88px），选中文字元素时多出取色器一行。这些新增
-        高度会把下面的内容整体顶下去，超出固定高度的部分被 overflow-hidden
-        直接裁掉，最先牺牲的就是排在最后的"保存"按钮——用户看不见也点不到。
-
-        注意这跟第一轮修的**不是同一个问题**：那次是模态面板内部
-        （.overlay-* 那套）的滚动结构，这里是网格模块这个固定高度容器里的
-        内联 UI 展开。第一轮的修复完全覆盖不到这里，得单独处理。
-
-        为什么选方案 A 而不是另外两个：
-          - 方案 B（展开时把模块高度撑大）要去改 react-grid-layout 的行高，
-            等于让 UI 状态反过来改布局数据，还会连带影响 layout.json 的语义；
-          - 方案 C（工具栏改成浮层）会盖住画布顶部，而画布顶部通常正是
-            标题所在的位置，等于用"看不见内容"换"看得见按钮"；
-          - 方案 A 只动一层 DOM 结构，`min-h-0` + `overflow-y-auto` 是既有
-            规范里已经用熟的组合，风险最低。
-
-        `min-h-0` 依然是关键（跟第一轮同一个道理）：flex 子项的 min-height
-        初始值是 auto，不显式改成 0 就永远不会收缩、也就永远不会出现滚动条。
-
-        窄屏纵向堆叠时（fillHeight=false）外层没有固定高度，`flex-1` 解析成
-        内容高度、`overflow-y-auto` 不会真的出现滚动条，模块自然撑开——移动端
-        本来就该整页滚而不是每个模块内部各滚各的，这个行为正是想要的。
-      */}
-      {/* overflow-x-hidden 是必须的，不是保险：CSS 规定一个轴是 visible、
-          另一个轴不是 visible 时，visible 会被计算成 auto。所以只写
-          `overflow-y-auto` 会让 overflow-x 变成 auto，而画布那层
-          （absolute、布局宽度恒为 CANVAS_DESIGN_WIDTH=440px，只靠 transform
-          缩放显示）在窄容器里是真的溢出的——于是每个模块底部都多出一条
-          横向滚动条。实际看截图才发现的。 */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden">
-      {isEditMode && (
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {editorToolsHost && createPortal(
         <CanvasToolbar
           compressionToast={compressionToast}
           onAddText={handleAddText}
@@ -821,6 +913,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             // 里不会留下一个空的 color 字段（见 canvasTheme.ts 的 resolveTextFill）
             selectedElement && handleChange(selectedElement.id, { color })
           }
+          onChangeFontSize={(fontSize) => {
+            if (!selectedElement || !Number.isFinite(fontSize)) return
+            handleChange(selectedElement.id, { fontSize: Math.max(10, Math.min(72, fontSize)) })
+          }}
           onChangeAlt={(alt) =>
             // 逐字符输入合并成一条历史，跟改文字内容是同一个处理方式
             selectedElement && handleChange(selectedElement.id, { alt }, `edit-alt:${selectedElement.id}`)
@@ -832,8 +928,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
           onRedo={redo}
           canUndo={undoAvailable}
           canRedo={redoAvailable}
+          onDeleteSelected={handleDeleteSelected}
+          selectedCount={selectedIds.length}
         />
-      )}
+      , editorToolsHost)}
       {/*
         canvasAreaRef 这层是纯粹的"宽度测量 + 占位"容器：w-full 让它跟着所在
         flex 列的实际宽度变化（ResizeObserver 量的就是它），高度按当前 scale
@@ -877,7 +975,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         // 画布始终完整，滚一下就能看到。
         className="relative w-full min-w-0 flex-none"
         style={{
-          height: CANVAS_DESIGN_HEIGHT * scale,
+          height: stageSize.height * scale,
           // 访客模式下画布纯展示。触屏上如果不显式放行纵向手势，手指落在
           // 画布上往下滑会被 canvas 吃掉、页面滚不动——手机上每个模块都占
           // 大半屏，等于整页几乎划不动（第六轮 6-4）
@@ -885,26 +983,48 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         }}
       >
         <div
-          className="absolute left-0 top-0"
-          style={{ width: CANVAS_DESIGN_WIDTH, height: CANVAS_DESIGN_HEIGHT, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          className="canvas-scale-layer absolute left-0 top-0"
+          style={{ width: stageSize.width, height: stageSize.height, transform: `scale(${scale})`, transformOrigin: 'top left' }}
         >
+          {travelSeed && (
+            <div className="pointer-events-none absolute left-0 top-0 z-10">
+              <TravelRouteWidget
+                routeStops={travelSeed.routeStops ?? []}
+                visitedPlaces={travelSeed.visitedPlaces ?? []}
+                width={stageSize.width}
+                height={stageSize.height}
+              />
+            </div>
+          )}
+          {isCalendarWidget && (
+            <div className="pointer-events-none absolute left-0 top-0 z-10">
+              <CalendarWidget accentColor={widgetAccentColor} width={stageSize.width} height={stageSize.height} />
+            </div>
+          )}
+          {isClockWidget && (
+            <div className="pointer-events-none absolute left-0 top-0 z-10">
+              <ClockWidget accentColor={widgetAccentColor} width={stageSize.width} height={stageSize.height} />
+            </div>
+          )}
           <Stage
             ref={stageRef}
             width={stageSize.width}
             height={stageSize.height}
-            className="module-surface border border-dashed border-line-strong"
+            className={isBareSurface ? (isEditMode && isActiveEditor ? 'module-surface-bare border border-dashed border-line-strong' : 'module-surface-bare') : (
+              isEditMode ? 'module-surface border border-dashed border-line-strong' : 'module-surface border border-line'
+            )}
             // 访客模式整个 Stage 不参与命中测试：元素本来就不可拖拽/编辑，
             // 关掉 listening 之后连事件监听都不挂，触屏上不可能误触发任何
             // 交互，滚动/缩放手势也不会被 canvas 截走
-            listening={isEditMode}
-            onMouseDown={isEditMode ? handleStageMouseDown : undefined}
-            onMouseMove={isEditMode ? handleStageMouseMove : undefined}
-            onMouseUp={isEditMode ? handleStageMouseUp : undefined}
+            listening={isEditMode ? isActiveEditor : elements.some((element) => !!element.linkHref)}
+            onMouseDown={isEditMode && isActiveEditor ? handleStageMouseDown : undefined}
+            onMouseMove={isEditMode && isActiveEditor ? handleStageMouseMove : undefined}
+            onMouseUp={isEditMode && isActiveEditor ? handleStageMouseUp : undefined}
             // 鼠标拖到画布外面松开时也要结束框选，否则选框会一直挂在那里
-            onMouseLeave={isEditMode ? handleStageMouseUp : undefined}
+            onMouseLeave={isEditMode && isActiveEditor ? handleStageMouseUp : undefined}
           >
             <Layer>
-              {[...elements]
+              {(isInlineChipWidget ? [] : [...elements])
                 .sort((a, b) => a.zIndex - b.zIndex)
                 .map((el) =>
                   el.type === 'text' ? (
@@ -921,12 +1041,12 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                         handleSelect(el.id, false)
                         setEditingId(el.id)
                       }}
-                      onChange={(patch) => handleChange(el.id, patch)}
+                      onChange={(patch) => handleChange(el.id, patch, `interaction:${el.id}`)}
                       onNodeRef={handleNodeRef}
                       onInteractionUpdate={handleInteractionUpdate}
                       isMultiSelected={isMultiSelect && selectedIds.includes(el.id)}
                       onGroupDragEnd={handleGroupDragEnd}
-                    />
+              />
                   ) : (
                     <EditableImage
                       key={el.id}
@@ -937,7 +1057,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                       isEditMode={isEditMode}
                       onSelect={(shiftKey) => handleSelect(el.id, shiftKey)}
                       onRequestImagePick={() => requestImagePick(el.id)}
-                      onChange={(patch) => handleChange(el.id, patch)}
+                      onChange={(patch) => handleChange(el.id, patch, `interaction:${el.id}`)}
                       onNodeRef={handleNodeRef}
                       onInteractionUpdate={handleInteractionUpdate}
                       isMultiSelected={isMultiSelect && selectedIds.includes(el.id)}
@@ -947,7 +1067,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                 )}
               {/* 整个模块共用一个 Transformer，可以同时绑定多个节点（多选）。
                   绑定关系由上面那个 effect 按 selectedIds 维护，这里只声明外观。 */}
-              {isEditMode && (
+              {isEditMode && isActiveEditor && (
                 <Transformer
                   ref={transformerRef}
                   rotateEnabled={false}
@@ -957,6 +1077,9 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                   keepRatio={!isMultiSelect && selectedElement?.type === 'image' && (selectedElement.lockAspectRatio ?? true)}
                   boundBoxFunc={(oldBox, newBox) => {
                     if (newBox.width < 20 || newBox.height < 20) return oldBox
+                    // 文字的字号属于内容而不是盒子尺寸。只允许拉宽文字框来
+                    // 改换行范围，锁定高度避免 Transformer 用 scaleY 把字压扁。
+                    if (!isMultiSelect && selectedElement?.type === 'text') return { ...newBox, height: oldBox.height }
                     // 多选时不做吸附：多个元素各有各的边缘，同时吸附会互相打架
                     if (isMultiSelect || !selectedElement) return newBox
                     // 锁定比例时也不吸附：吸附要单独改动某一条边，必然破坏宽高比，
@@ -976,6 +1099,14 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
                   borderStroke={colors.toolAccent}
                   anchorStroke={colors.toolAccent}
                   anchorFill={colors.handleFill}
+                  onTransform={() => {
+                    if (isMultiSelect || selectedElement?.type !== 'text') return
+                    const node = transformerRef.current?.nodes()[0]
+                    if (!node) return
+                    node.width(Math.max(20, node.width() * node.scaleX()))
+                    node.scaleX(1)
+                    node.scaleY(1)
+                  }}
                 />
               )}
             </Layer>
@@ -997,6 +1128,20 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
               )}
             </Layer>
           </Stage>
+          {isInlineChipWidget && onWidgetChipsChange && (
+            <InlineChipWidget
+              title={(seed as ContentItemSeed).title}
+              chips={inlineChips}
+              stacked={templateId === 'location'}
+              isEditMode={isEditMode}
+              isActiveEditor={isActiveEditor}
+              onChange={onWidgetChipsChange}
+              width={stageSize.width}
+              height={stageSize.height}
+              positions={widgetChipPositions}
+              onPositionsChange={onWidgetChipPositionsChange ?? (() => {})}
+            />
+          )}
           {editingElement && (
             <TextEditOverlay
               editingElement={editingElement}
@@ -1015,7 +1160,7 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         </div>
       </div>
       </div>
-      {isEditMode && (
+      {isEditMode && isActiveEditor && (
         <>
           {/* 隐藏的原生文件选择框，供所有图片元素共用；触发对象由 pendingImageTargetId 记录 */}
           <input
@@ -1025,27 +1170,6 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             onChange={handleFileSelected}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={handleSave}
-            className={`min-h-[44px] flex-none rounded px-3 py-1.5 text-xs text-on-solid ${
-              saveStatus === 'saved'
-                ? 'bg-success-solid'
-                : saveStatus === 'error'
-                  ? 'bg-danger-solid'
-                  : isDirty
-                    ? 'bg-warning-solid hover:opacity-90'
-                    : 'bg-accent hover:opacity-90'
-            }`}
-          >
-            {saveStatus === 'saved'
-              ? '已保存 ✓'
-              : saveStatus === 'error'
-                ? '保存失败'
-                : isDirty
-                  ? '保存（有未保存的改动）'
-                  : '保存'}
-          </button>
           {cropTarget && (
             <Suspense fallback={null}>
               <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />

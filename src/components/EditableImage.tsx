@@ -51,7 +51,7 @@ export default function EditableImage({
   // 卸载/销毁的旧 <Rect> 节点上——这正是"选中框跟图片对不上、像是残留的另
   // 一层"这个 bug 的根因。displayImage !== null 才是跟 Rect/Image 切换时机
   // 严格同步的信号。
-  useNodeRegistration(element.id, shapeRef, onNodeRef, [displayImage !== null])
+  useNodeRegistration(element.id, shapeRef, onNodeRef, displayImage !== null)
   const { handleDragMove, handleDragEnd, handleTransformEnd } = useDragTransformHandlers(
     element,
     elements,
@@ -206,6 +206,10 @@ export default function EditableImage({
           // 两者的视觉差别必须存在，否则站主看到一个普通占位块只会以为
           // "这里还没放图"，不会意识到图其实丢了
           dash={loadFailed ? [4, 4] : undefined}
+          // 头像类小组件（第十六轮）：占位块按外接圆画，提示"这里放一张头像"。
+          // 真实图片是否显示成圆形取决于图片本身有没有透明通道（比如用外置
+          // 编辑器的圆形裁切），这里只处理"还没换图"这一种状态。
+          cornerRadius={element.imageShape === 'circle' ? Math.min(element.width, element.height) / 2 : 0}
           {...commonProps}
         />
       )}

@@ -6,14 +6,19 @@
  * 才能测试/复用。
  */
 
-import { buildTemplate, CANVAS_DESIGN_WIDTH, CANVAS_DESIGN_HEIGHT } from './templates'
+import { buildTemplate } from './templates'
 import type { CanvasElement, ContentKind, ContentSeed } from './types'
 
 /** 缩放比例：容器实际宽度相对设计宽度的比值，封顶 1（只缩小，不放大，
- *  避免宽容器把内容硬拉伸得又大又糊，超出的部分留白就好） */
-export function computeScale(containerWidth: number): number {
+ *  避免宽容器把内容硬拉伸得又大又糊，超出的部分留白就好）。
+ *
+ * 第十六轮起 designWidth 是调用方按 contentKind/templateId 算好传入的——
+ * 小组件用自己更窄的设计画布（见 templates.ts 的 getDesignSize()），不再
+ * 跟项目/教育/经历卡片共用同一个 440，这样小组件的文字才不会因为"用大卡片
+ * 的坐标系、只是显示时整体缩小"而被缩成看不清的小字。 */
+export function computeScale(containerWidth: number, designWidth: number): number {
   if (containerWidth <= 0) return 1
-  return Math.min(1, containerWidth / CANVAS_DESIGN_WIDTH)
+  return Math.min(1, containerWidth / designWidth)
 }
 
 /**
@@ -57,11 +62,12 @@ export function loadInitialElements(
   moduleId: string,
   contentKind: ContentKind,
   seed: ContentSeed,
+  templateId?: string,
 ): CanvasElement[] {
   const stored = loadFromLocalStorage(moduleId)
   if (stored) return stored
   if (seed.canvasElements) return seed.canvasElements
-  return buildTemplate(contentKind, seed)
+  return buildTemplate(contentKind, seed, templateId)
 }
 
 /**
@@ -104,9 +110,16 @@ function boxesOverlap(
  *  画布另一头"，而不是简单夹到边界（简单夹到边界的话，连续好几步会全部
  *  卡在同一条边上，重新变成"新元素叠在一起"的老问题）。元素本身比画布还
  *  大（宽/高上限 <=0）时没有绕回的意义，直接固定在 0。 */
-function wrapWithinCanvas(x: number, y: number, width: number, height: number): { x: number; y: number } {
-  const maxX = CANVAS_DESIGN_WIDTH - width
-  const maxY = CANVAS_DESIGN_HEIGHT - height
+function wrapWithinCanvas(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): { x: number; y: number } {
+  const maxX = canvasWidth - width
+  const maxY = canvasHeight - height
   return {
     x: maxX > 0 ? ((x % maxX) + maxX) % maxX : 0,
     y: maxY > 0 ? ((y % maxY) + maxY) % maxY : 0,
@@ -141,6 +154,8 @@ const ADD_ELEMENT_MAX_TRIES = 10
 export function findNonOverlappingPosition(
   desired: { x: number; y: number; width: number; height: number },
   existing: CanvasElement[],
+  canvasWidth: number,
+  canvasHeight: number,
 ): { x: number; y: number } {
   // 先原样试一次：画布本来是空的、或者默认位置本来就没跟任何已有元素重叠，
   // 直接用原始位置，不用平白无故偏移
@@ -148,7 +163,7 @@ export function findNonOverlappingPosition(
     return { x: desired.x, y: desired.y }
   }
   const startStep = existing.length
-  let lastCandidate = wrapWithinCanvas(desired.x, desired.y, desired.width, desired.height)
+  let lastCandidate = wrapWithinCanvas(desired.x, desired.y, desired.width, desired.height, canvasWidth, canvasHeight)
   for (let i = 0; i < ADD_ELEMENT_MAX_TRIES; i++) {
     const step = startStep + i
     const { x, y } = wrapWithinCanvas(
@@ -156,6 +171,8 @@ export function findNonOverlappingPosition(
       desired.y + step * ADD_ELEMENT_OFFSET_STEP,
       desired.width,
       desired.height,
+      canvasWidth,
+      canvasHeight,
     )
     const candidate = { x, y, width: desired.width, height: desired.height }
     lastCandidate = candidate

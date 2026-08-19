@@ -1,5 +1,7 @@
 import CanvasModule from './CanvasModule'
+import type { CSSProperties } from 'react'
 import type { CanvasElement, ContentKind, ContentSeed } from '../types'
+import type { ModuleSurfaceMode } from '../configSchema'
 
 /**
  * react-grid-layout 网格项里承载 CanvasModule 的外壳。
@@ -27,7 +29,7 @@ interface GridCanvasModuleProps {
   label: string
   /** 点击"保存"时把当前画布内容上报给上层（App.tsx），供"导出配置"使用 */
   onSave: (elements: CanvasElement[]) => void
-  /** 站主编辑模式（?edit=1）还是访客浏览模式，透传给 CanvasModule，也控制这里拖拽手柄条自己的视觉提示 */
+  /** 站主编辑模式（受保护的 `/edit`）还是访客浏览模式，透传给 CanvasModule，也控制这里拖拽手柄条自己的视觉提示 */
   isEditMode: boolean
   /**
    * 是否撑满父容器高度。在 react-grid-layout 的网格项里必须是 true——网格项
@@ -36,6 +38,43 @@ interface GridCanvasModuleProps {
    * 否则 `h-full` 在一个高度 auto 的父节点里会解析成 0，模块直接不可见。
    */
   fillHeight?: boolean
+  /**
+   * 有独立详情页的模块（项目/教育经历的成绩详情/工作经历详情）传
+   * `{ href, label }`，卡片底部会出现对应的跳转入口。传 null（或不传）
+   * 就完全不渲染——"这个模块该不该显示详情入口、链到哪、按钮上写什么"
+   * 全部由调用方（App.tsx）按 contentKind + refId 查表决定，这个组件
+   * 不做任何判断，只负责按传入的内容渲染（第十七轮从项目专属的
+   * `detailSlug` 泛化成这个通用形状，教育经历/工作经历复用同一套渲染）。
+   */
+  detail?: { href: string; label: string } | null
+  templateId?: string
+  /** 非项目模块的独立背景模式；项目始终保留实体信息卡外观。 */
+  surfaceMode?: ModuleSurfaceMode
+  /** 当前模块的玻璃外观覆盖值；不设置时继承全局默认。 */
+  surfaceOpacity?: number
+  surfaceBlur?: number
+  /** 标签列表型小组件内联编辑后的完整标签序列。 */
+  onWidgetChipsChange?: (chips: string[]) => void
+  widgetChipPositions?: Record<string, { x: number; y: number }>
+  onWidgetChipPositionsChange?: (positions: Record<string, { x: number; y: number }>) => void
+  /** 外置编辑器当前选中的模块；只高亮，不改变访客模式的内容呈现 */
+  isActiveEditor?: boolean
+  /** 框选多选命中的模块（第十八轮新增）；跟 isActiveEditor 是两种独立的
+   *  高亮状态——多选是"这些模块要一起复制/删除"，不打开任何一个的编辑器。 */
+  isMultiSelected?: boolean
+  /** “更换背景”面板发起的外观目标多选，不与复制/删除用的框选状态混用。 */
+  isAppearanceSelectionMode?: boolean
+  isAppearanceSelected?: boolean
+  onAppearanceTargetToggle?: () => void
+  /** 双击模块后打开的上下文编辑器锚点（相对视口，供浮层跟随模块）。 */
+  onActivate?: (anchor: ModuleEditorAnchor) => void
+}
+
+export interface ModuleEditorAnchor {
+  top: number
+  right: number
+  bottom: number
+  left: number
 }
 
 export default function GridCanvasModule({
@@ -46,33 +85,61 @@ export default function GridCanvasModule({
   onSave,
   isEditMode,
   fillHeight = true,
+  detail = null,
+  templateId,
+  surfaceMode = 'transparent',
+  surfaceOpacity,
+  surfaceBlur,
+  onWidgetChipsChange,
+  widgetChipPositions,
+  onWidgetChipPositionsChange,
+  isActiveEditor = false,
+  isMultiSelected = false,
+  isAppearanceSelectionMode = false,
+  isAppearanceSelected = false,
+  onAppearanceTargetToggle,
+  onActivate,
 }: GridCanvasModuleProps) {
+  // 项目也采用自由画布表面：实体卡壳已不适合可任意拉伸的模块工作区。
+  const isBareModule = true
+  const activate = (target: HTMLDivElement) => {
+    const rect = target.getBoundingClientRect()
+    onActivate?.({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left })
+  }
+
   return (
     <div
-      // module-card 负责卡片底色（可调透明度 + 毛玻璃，见 index.css）。
-      // 注意这里**去掉了** bg-surface：那是个不透明底色，留着会盖住
-      // module-card 用 color-mix 算出来的半透明色，透明度调了也看不出变化。
-      // 毛玻璃/文字描边这两个开关挂在 <html> 上（App 统一写），卡片只管带上
-      // 这个 class——七个模块不用逐个透传"当前透明度是多少"。
-      className={`module-card flex w-full flex-col overflow-hidden rounded-lg border border-line shadow-sm ${
+      data-module-id={moduleId}
+      onClickCapture={isAppearanceSelectionMode ? (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onAppearanceTargetToggle?.()
+      } : undefined}
+      onDoubleClickCapture={isEditMode && !isAppearanceSelectionMode ? (event) => activate(event.currentTarget) : undefined}
+      style={{
+        '--module-instance-opacity': surfaceOpacity,
+        '--module-instance-blur': surfaceBlur === undefined ? undefined : `${surfaceBlur}px`,
+      } as CSSProperties}
+      className={`content-module surface-${surfaceMode} group relative flex w-full flex-col ${
         fillHeight ? 'h-full' : ''
+      } ${isEditMode && isActiveEditor ? 'ring-2 ring-accent ring-offset-2 ring-offset-page' : ''} ${
+        isEditMode && isMultiSelected ? 'outline outline-2 outline-dashed outline-offset-2 outline-accent' : ''
+      } ${isAppearanceSelectionMode ? 'cursor-pointer outline outline-1 outline-dashed outline-offset-2 outline-line-strong' : ''} ${
+        isAppearanceSelected ? 'ring-2 ring-accent ring-offset-2 ring-offset-page' : ''
       }`}
     >
-      {/* 访客浏览模式下这条手柄条不再是拖拽入口（外层 GridLayout 也已经
-          isDraggable={false}），去掉 ⠿ 图标和 cursor-move，避免视觉上暗示
-          "这个能拖"这个实际不存在的能力 */}
-      <div
-        // 标签条文字用 text-ink（主文字色）而不是 text-ink-soft（次要文字色）：
-        // 它是这个模块的标题——访客靠它知道"这块是项目还是教育经历"，不是
-        // 装饰性的辅助说明。真机复测时反馈 dark 模式下这行字偏暗不易读；
-        // 实测 text-ink-soft 在这里是 6.78:1（其实已经过了 4.5:1 的线），
-        // 换成 text-ink 之后 12.29:1，作为标题也更合适。
-        className={`grid-drag-handle module-card-header flex-none select-none border-b border-line px-2 py-1 text-xs text-ink ${
-          isEditMode ? 'cursor-move' : ''
-        }`}
-      >
-        {isEditMode ? `⠿ ${label}` : label}
-      </div>
+      {isEditMode ? (
+        <div className="grid-drag-handle absolute left-1 top-1 z-20 max-w-[calc(100%-0.5rem)] cursor-move select-none rounded bg-elevated/90 px-2 py-1 text-xs text-ink shadow-sm backdrop-blur-sm">
+          <span className="block truncate">⠿ {label}</span>
+        </div>
+      ) : null}
+      {isAppearanceSelectionMode ? (
+        <span className={`pointer-events-none absolute right-2 top-2 z-40 rounded-full border px-2 py-1 text-[11px] shadow-sm ${
+          isAppearanceSelected ? 'border-accent bg-accent text-accent-ink' : 'border-line-strong bg-elevated text-ink'
+        }`}>
+          {isAppearanceSelected ? '✓ 已选择' : '点击选择'}
+        </span>
+      ) : null}
       <div className={`min-w-0 ${fillHeight ? 'min-h-0 flex-1' : ''}`}>
         <CanvasModule
           moduleId={moduleId}
@@ -80,6 +147,14 @@ export default function GridCanvasModule({
           seed={seed}
           onSave={onSave}
           isEditMode={isEditMode}
+          isActiveEditor={isActiveEditor}
+          templateId={templateId}
+          isBareSurface={isBareModule}
+          onWidgetChipsChange={onWidgetChipsChange}
+          detail={detail}
+          fillHeight={fillHeight}
+          widgetChipPositions={widgetChipPositions}
+          onWidgetChipPositionsChange={onWidgetChipPositionsChange}
         />
       </div>
     </div>

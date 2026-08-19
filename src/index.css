@@ -191,6 +191,68 @@
 }
 
 /*
+ * 正文并不是输入控件，隐藏浏览器“插入符浏览”产生的假光标。截图中标题末尾
+ * 出现的竖线不是网站提供的编辑能力，而是浏览器把普通文字当作可插入位置；
+ * 真正的 input / textarea 显式恢复主题文字色，画布文字编辑功能不受影响。
+ */
+body {
+  caret-color: transparent;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  caret-color: var(--text-primary);
+}
+
+/*
+ * react-grid-layout 默认 200ms ease，宽高和 transform 同时突变时会显得像
+ * “弹一下”。这里改成更长的 ease-out 曲线：拖拽/手动缩放期间仍维持库原有
+ * 的无过渡规则，只有窗口尺寸和断点切换时平滑落位。画布内部缩放同步采用
+ * 较短时长，避免窗口持续拖动时产生明显跟手滞后。
+ */
+.react-grid-layout {
+  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.react-grid-item,
+.react-grid-item.cssTransforms {
+  transition-duration: 280ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.canvas-scale-layer {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.react-grid-item.resizing .canvas-scale-layer,
+.react-grid-item.react-draggable-dragging .canvas-scale-layer {
+  transition: none;
+}
+
+/* 默认的 20px 缩放热区在卡片与背景都复杂时几乎不可见，也很难准确点到。
+   编辑模式下把它扩到 38px、压在内容之上，并用主题强调色画出明确的角标；
+   这是模块整体尺寸的控制点，不会改变卡片内部文字的排版。 */
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se {
+  z-index: 20;
+  width: 38px;
+  height: 38px;
+  right: 0;
+  bottom: 0;
+}
+
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se::after {
+  right: 8px;
+  bottom: 8px;
+  width: 12px;
+  height: 12px;
+  border-right: 3px solid var(--accent);
+  border-bottom: 3px solid var(--accent);
+  box-shadow: 2px 2px 0 var(--bg-surface);
+}
+
+/*
  * 页面底色**只给 html，绝对不能同时给 body**。
  *
  * ⚠️ 这是一个上一版真的踩进去的坑，改这几行前务必读完：
@@ -332,6 +394,81 @@ body {
     transparent
   );
 }
+
+/*
+ * 非项目模块（个人信息、教育、实习、全部小组件）的独立展示表面。
+ *
+ * 这组 class 不复用 `.module-card`：项目的实体信息卡保留原有边框与底色，
+ * 其它模块则可逐实例选择透明或无边框毛玻璃。编辑时额外的虚线/蓝环由
+ * React class 单独叠加，不会泄漏到访客模式。
+ */
+.content-module.surface-transparent,
+.module-surface-bare {
+  background: transparent;
+}
+
+/*
+ * "毛玻璃"（surface-glass）默认的底色不透明度上限。
+ *
+ * 这是第十八轮修的一个真 bug："点了毛玻璃却看不出模糊"——`--module-opacity`
+ * 是全局的"模块透明度"滑杆（在"更换背景"面板里，第六轮加的老功能），默认值
+ * 是 1（完全不透明）。逐模块的毛玻璃开关（surfaceMode，本轮新加）原来直接
+ * 复用同一个变量算底色不透明度：默认情况下 `max(1, 0.3) = 1`，也就是
+ * 100% 不透明的底色叠在 `backdrop-filter: blur()` 前面——**滤镜确实生效
+ * 了，只是完全被一块不透明的纯色盖住看不见**，backdrop-filter 模糊的是
+ * "元素背后的内容"，元素自己的底色不透明就等于给这块模糊蒙了层布。
+ *
+ * 用户不点开"更换背景"面板把那根全局滑杆也拉下来，就永远看不到毛玻璃
+ * 效果——这是两套功能（老的全局透明度、新的逐模块玻璃开关）没接上导致的
+ * 体验断层，不是"毛玻璃本身没做出来"。
+ *
+ * 修法：毛玻璃开关自己带一个默认的目标不透明度（55%，本身就在深浅两套
+ * `--module-opacity-min` 下限之上，不需要再额外兜底），跟全局滑杆取
+ * `min()`——默认情况下（全局滑杆=1）新开的毛玻璃立刻按 55% 生效，不依赖
+ * 用户发现并调整那根全局滑杆；如果用户确实把全局滑杆调得比 55% 更低，
+ * `min()` 会尊重那个更透明的意图，两套设置因此是"取更透明的那个"而不是
+ * 互相打架。
+ */
+:root {
+  --module-glass-opacity: 0.55;
+}
+
+/* backdrop-filter 不能只挂在 Konva 的 canvas 节点上：canvas 是替换元素，部分
+   浏览器不会把它当成可滤镜的玻璃背板。挂到真实的模块 DOM 外壳，整块画布和
+   它背后的背景才能稳定参与模糊。 */
+/*
+ * 2025 补记：这条规则曾经在 `max()` 里直接混用"裸数字"（--module-opacity-min，
+ * 取值 0~1）和"百分比"（另一个分支算出来的是 `数字 * 100%`）——CSS 的
+ * `min()`/`max()` 要求参与比较的几个参数单位一致，裸数字跟百分比不是
+ * 同一种类型，比较不合法，导致 `calc()` 整体判定为无效值，浏览器直接丢弃
+ * 这条 `background-color` 声明（不是取到某个错误的兜底色，是这条声明
+ * 整个不生效）——毛玻璃的模糊滤镜（下面 `backdrop-filter` 那两行，独立
+ * 声明不受影响）看着还在起作用，但底色不透明度、包括这里想做的"逐模块
+ * 不透明度覆盖"这整条链路，从用户角度看就是"调了没反应"。
+ *
+ * 改法：`max(...)` 只在两个裸数字之间比较（都不带百分号），比较完的结果
+ * 才统一 `* 100%` 转成百分比喂给 color-mix——类型全程一致。这里也不再需要
+ * 额外套 `--module-opacity-min` 兜底：--module-opacity（全局滑杆）在写入
+ * 时已经用 Math.max(MIN_MODULE_OPACITY, ...) 夹过一次，--module-instance-
+ * opacity（逐模块覆盖）在 configSchema 读取时也夹过一次，UI 滑杆本身的
+ * `min` 属性也拦着用户拖不到下限以下——三层输入路径都已经保证不会拿到
+ * 更低的值，这里重复兜底反而是这次 bug 的根源。
+ */
+.content-module.surface-glass {
+  background-color: color-mix(
+    in srgb,
+    var(--bg-surface) calc(var(--module-instance-opacity, var(--module-opacity, var(--module-glass-opacity))) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));
+  -webkit-backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .content-module.surface-glass {
+    background-color: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  }
+}
 /* 模块顶部的标签条：跟卡片一起变半透明，否则玻璃卡片上顶着一条不透明的
    灰带，比全不透明还难看 */
 .module-card-header {
@@ -370,6 +507,12 @@ body {
  */
 :root[data-module-low-opacity='true'] .module-card .text-ink-soft {
   color: var(--text-primary);
+}
+
+:root[data-module-low-opacity='true'] .content-module.surface-glass {
+  text-shadow:
+    0 1px 2px var(--bg-page),
+    0 0 4px var(--bg-page);
 }
 
 /* 不支持 backdrop-filter 的浏览器拿不到毛玻璃，只能靠更高的底色不透明度

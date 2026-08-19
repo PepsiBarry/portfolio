@@ -54,11 +54,24 @@ const GROUPS: ShortcutGroup[] = [
   },
 ]
 
-export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
+const VISITOR_GROUPS: ShortcutGroup[] = [
+  {
+    title: '浏览',
+    items: [
+      { keys: '?', desc: '打开/关闭这个帮助面板' },
+      { keys: '⚙', desc: '打开受保护的编辑入口' },
+    ],
+  },
+]
+
+export default function ShortcutHelp({ onClose, isEditMode }: { onClose: () => void; isEditMode: boolean }) {
+  // 访客模式不展示无法执行的编辑快捷键，避免把帮助面板变成一张“看得到但
+  // 用不了”的功能清单；只保留实际可用的浏览入口。
+  const groups = isEditMode ? GROUPS : VISITOR_GROUPS
   return (
     <ModalShell title="键盘快捷键" onClose={onClose}>
       <div className="space-y-4">
-        {GROUPS.map((group) => (
+        {groups.map((group) => (
           <section key={group.title}>
             <h3 className="mb-1.5 text-xs font-semibold text-ink-soft">{group.title}</h3>
             <dl className="space-y-1">
@@ -75,10 +88,10 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
             </dl>
           </section>
         ))}
-        <p className="text-[11px] leading-relaxed text-ink-muted">
+        {isEditMode && <p className="text-[11px] leading-relaxed text-ink-muted">
           在文字输入框里打字时，上面这些快捷键全部自动失效——那时候 {MOD} + A
           是"全选这段文字"、{MOD} + C 是"复制这段文字"，跟画布无关。
-        </p>
+        </p>}
       </div>
     </ModalShell>
   )

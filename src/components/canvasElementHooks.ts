@@ -18,21 +18,31 @@ import type { CanvasElement } from '../types'
  * 绑定就必须拿得到每个元素的节点实例，所以由子组件在挂载/节点变化时主动
  * 上报。
  *
- * extraDeps 用于图片场景：占位矩形加载完真实图片后渲染的 Konva 节点类型会
+ * extraDep 用于图片场景：占位矩形加载完真实图片后渲染的 Konva 节点类型会
  * 变（Rect -> Image），这时必须重新上报新节点，否则父组件的 Transformer 会
  * 一直指着已经被卸载销毁的旧节点（这正是历史上"选中框跟图片对不上、像是
  * 残留的另一层"那个 bug 的根因）。
- */
+ *
+ * 单个值而不是数组：之前这里是 `extraDeps: unknown[]` 再 `...extraDeps`
+ * 展开进 deps 数组，oxlint 的 exhaustive-deps 规则报"依赖数组里有复杂表达式"
+ * ——它没法静态确认展开后的长度不变（理论上确实可能变长/变短，是真实的
+ * hooks 规则风险，不是误报）。两个调用方实际都只传一个值（`isEditing`/
+ * `displayImage !== null`），改成单值参数后既消掉这条警告，也让"这里只允许
+ * 传一个额外依赖"这条约束在类型上显式化。
+ *
+ * shapeRef 本身也补进了依赖数组（另一条 exhaustive-deps 警告）：它是
+ * useRef 返回的对象，引用在组件整个生命周期内不变，加进来不会导致 effect
+ * 意外重跑，只是让 lint 规则满意。 */
 export function useNodeRegistration(
   elementId: string,
   shapeRef: React.RefObject<Konva.Node>,
   onNodeRef: (id: string, node: Konva.Node | null) => void,
-  extraDeps: unknown[] = [],
+  extraDep?: unknown,
 ) {
   useEffect(() => {
     onNodeRef(elementId, shapeRef.current)
     return () => onNodeRef(elementId, null)
-  }, [elementId, onNodeRef, ...extraDeps])
+  }, [elementId, onNodeRef, shapeRef, extraDep])
 }
 
 /**
@@ -67,6 +77,7 @@ export function useDragTransformHandlers(
     box: Box | null,
     guides: { verticalGuides: number[]; horizontalGuides: number[] } | null,
   ) => void,
+  syncDuringDrag = false,
 ) {
   const handleDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
     const node = e.target
@@ -74,6 +85,9 @@ export function useDragTransformHandlers(
     const snap = computeSnap(element.id, box, elements, stageSize)
     node.x(snap.x)
     node.y(snap.y)
+    // 带背景的文字（详情入口/标签）背景由 React 坐标渲染。拖动中同步写回
+    // 坐标，背景和文字才不会出现“文字走了、色块留在原地”的分裂状态。
+    if (syncDuringDrag) onChange({ x: snap.x, y: snap.y })
     onInteractionUpdate(
       { x: snap.x, y: snap.y, width: element.width, height: element.height },
       { verticalGuides: snap.verticalGuides, horizontalGuides: snap.horizontalGuides },

@@ -158,21 +158,22 @@ You only ever need to touch the three files in `/config`:
 
 There are two ways to edit them:
 
-**In the browser (recommended).** Open <http://localhost:5173/?edit=1> to enter owner
-mode. Drag elements around, edit text, swap images, change the background. Each module
-has its own **保存 (Save)** button, and the header has **导出配置 (Export config)**,
-which downloads the three JSON files. Replace the files in `/config` with the downloaded
-ones and commit.
+**In the browser (recommended).** During local development, open <http://localhost:5173/edit>.
+In production, use the gear button to enter `/edit`; Nginx Basic Auth protects that route before
+the owner editor loads. Drag elements around, edit text, swap images, change the background. Each module
+has its own **保存 (Save)** button. **保存并退出 (Save and exit)** stores a local preview
+draft first; its optional three-file download checkbox is off by default. For a real release,
+tick it (or use **导出 / Export**), replace the files in `/config`, commit, and deploy.
 
-> Writing the files back to disk is deliberately left as a manual step — this is a
-> static site with no backend, so the browser cannot (and should not) write into your
-> repository.
+> A local preview draft affects only this browser. Writing files back to disk is deliberately
+> left as a manual step — this is a static site with no backend, so the browser cannot (and
+> should not) write into your repository.
 
 **By hand.** The JSON files are small and readable; editing them directly works fine,
 and is often quicker for a first pass right after forking.
 
-`?edit=1` is a presentation-layer switch, not access control — see
-[Known limitations](#known-limitations).
+For production, configure Nginx Basic Auth for `/edit` as described in
+[docs/DEPLOY.md](docs/DEPLOY.md). The frontend never stores the editor password.
 
 ## Deployment
 
@@ -196,10 +197,10 @@ Chinese). A manual verification checklist lives in
 
 These are deliberate trade-offs, documented rather than hidden:
 
-- **`?edit=1` is not authentication.** It only hides editing UI from visitors. Anyone
-  can add the parameter themselves. Changes still can't reach your repository without
-  you exporting and committing them, but if you need real access control, that requires
-  a backend this project intentionally doesn't have.
+- **`/edit` protection is deployment-owned.** The local development server does not show a
+  password prompt; production must configure Nginx Basic Auth as documented in
+  [docs/DEPLOY.md](docs/DEPLOY.md). Even after authentication, changes must be exported and
+  manually committed because a static site cannot write to its own repository.
 - **Animated GIF playback needs `ImageDecoder`** (WebCodecs), currently Chromium-only.
   Elsewhere GIFs fall back to a static first frame. The usual `<img>` + `drawImage`
   approach does not work: `drawImage` always returns frame 1 even while the `<img>`

@@ -21,13 +21,23 @@ import type {
   CanvasElement,
   ContentItemSeed,
   ContentKind,
+  DegreeInfo,
+  DegreeScorePoint,
   ModuleAppearance,
   ProfileBackground,
   ProfileSeed,
 } from './types'
 
 /** 当前配置结构版本。改动 layout.json 的结构时 +1，并在 migrateLayout 里补迁移逻辑 */
-export const CONFIG_VERSION = 1
+export const CONFIG_VERSION = 5
+
+/**
+ * 非项目模块的独立背景模式。`transparent` 是内容直接叠在页面背景上的
+ * 无外壳展示；`glass` 只提供半透明毛玻璃底衬，不恢复项目卡片那种实体边框。
+ * 放在 layout.json 的模块实例上，而不是 content.json 的内容种子里：同一份
+ * 内容被放成两个模块实例时，各自可以有不同的展示背景。
+ */
+export type ModuleSurfaceMode = 'transparent' | 'glass'
 
 export interface LayoutModuleConfig {
   moduleId: string
@@ -37,20 +47,43 @@ export interface LayoutModuleConfig {
   y: number
   w: number
   h: number
+  /** 新建模块时选用的视觉模板 id；老配置缺失时走内容类型的默认模板 */
+  templateId?: string
+  /** 非项目模块的独立背景模式；缺失时按 transparent 处理，兼容存量布局。 */
+  surfaceMode?: ModuleSurfaceMode
+  /** 当前模块自己的玻璃底色不透明度；缺失时继承全局默认值。 */
+  surfaceOpacity?: number
+  /** 当前模块自己的玻璃模糊半径（px）；缺失时继承全局默认值。 */
+  surfaceBlur?: number
+}
+
+/** 可移动的首页分区标题。它是布局资料，而不是 content.json 的个人内容。 */
+export interface SectionHeaderLayout {
+  id: string
+  label: string
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 export interface LayoutConfig {
   version: number
   modules: LayoutModuleConfig[]
+  /** 首页移除但尚未彻底删除的模块。内容数据仍保留，可随时恢复。 */
+  trash: LayoutModuleConfig[]
+  /** “教育经历 / project / 工作经历”等可移动浮动标题。 */
+  sectionHeaders: SectionHeaderLayout[]
 }
 
 export interface ContentData {
   projects: ContentItemSeed[]
   education: ContentItemSeed[]
   experience: ContentItemSeed[]
+  widgets: ContentItemSeed[]
 }
 
-const VALID_KINDS: ContentKind[] = ['profile', 'project', 'education', 'experience']
+const VALID_KINDS: ContentKind[] = ['profile', 'project', 'education', 'experience', 'widget']
 
 function warn(message: string, detail?: unknown): void {
   if (detail === undefined) console.warn(`[config] ${message}`)
@@ -74,7 +107,7 @@ function str(value: unknown, fallback = ''): string {
 
 /** 三个配置全挂了时用的兜底布局：一个空的模块列表。页面会是"没有模块"的
  *  状态而不是白屏，顶部工具栏和主题切换仍然可用 */
-const EMPTY_LAYOUT: LayoutConfig = { version: CONFIG_VERSION, modules: [] }
+const EMPTY_LAYOUT: LayoutConfig = { version: CONFIG_VERSION, modules: [], trash: [], sectionHeaders: [] }
 
 /**
  * 把任意输入规整成一份可用的 LayoutConfig。
@@ -94,23 +127,22 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
     return EMPTY_LAYOUT
   }
 
-  const modules: LayoutModuleConfig[] = []
-  rawModules.forEach((item, index) => {
+  const normalizeModule = (item: unknown, index: number, source: string): LayoutModuleConfig | null => {
     if (!isObject(item)) {
-      warn(`layout.json modules[${index}] 不是对象，已跳过`)
-      return
+      warn(`layout.json ${source}[${index}] 不是对象，已跳过`)
+      return null
     }
     const moduleId = str(item.moduleId)
     const contentKind = item.contentKind
     if (!moduleId) {
-      warn(`layout.json modules[${index}] 缺少 moduleId，已跳过`)
-      return
+      warn(`layout.json ${source}[${index}] 缺少 moduleId，已跳过`)
+      return null
     }
     if (typeof contentKind !== 'string' || !VALID_KINDS.includes(contentKind as ContentKind)) {
-      warn(`layout.json modules[${index}] 的 contentKind="${String(contentKind)}" 无效，已跳过`)
-      return
+      warn(`layout.json ${source}[${index}] 的 contentKind="${String(contentKind)}" 无效，已跳过`)
+      return null
     }
-    modules.push({
+    return {
       moduleId,
       contentKind: contentKind as ContentKind,
       refId: typeof item.refId === 'string' ? item.refId : null,
@@ -120,32 +152,94 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
       // 用户会以为模块丢了
       w: num(item.w, 6),
       h: num(item.h, 9),
+      templateId: typeof item.templateId === 'string' ? item.templateId : undefined,
+      surfaceMode: item.surfaceMode === 'glass' || item.surfaceMode === 'transparent'
+        ? item.surfaceMode
+        : undefined,
+      surfaceOpacity: typeof item.surfaceOpacity === 'number' && Number.isFinite(item.surfaceOpacity)
+        ? Math.min(1, Math.max(MIN_MODULE_OPACITY, item.surfaceOpacity))
+        : undefined,
+      surfaceBlur: typeof item.surfaceBlur === 'number' && Number.isFinite(item.surfaceBlur)
+        ? Math.min(20, Math.max(0, item.surfaceBlur))
+        : undefined,
+    }
+  }
+
+  const modules = rawModules
+    .map((item, index) => normalizeModule(item, index, 'modules'))
+    .filter((item): item is LayoutModuleConfig => item !== null)
+  const rawTrash = Array.isArray(raw.trash) ? raw.trash : []
+  const trash = rawTrash
+    .map((item, index) => normalizeModule(item, index, 'trash'))
+    .filter((item): item is LayoutModuleConfig => item !== null)
+  const rawHeaders = Array.isArray(raw.sectionHeaders) ? raw.sectionHeaders : []
+  const sectionHeaders = rawHeaders
+    .filter(isObject)
+    .map((item): SectionHeaderLayout | null => {
+      const id = str(item.id)
+      const label = str(item.label)
+      if (!id || !label) return null
+      return { id, label, x: num(item.x, 0), y: num(item.y, 0), w: Math.max(2, num(item.w, 6)), h: Math.max(1, num(item.h, 1)) }
     })
-  })
+    .filter((item): item is SectionHeaderLayout => item !== null)
 
   if (modules.length === 0) {
     warn('layout.json 里没有任何有效模块，回退到空布局')
     return EMPTY_LAYOUT
   }
 
-  return migrateLayout({ version: num(raw.version, 0), modules })
+  return migrateLayout({ version: num(raw.version, 0), modules, trash, sectionHeaders })
 }
 
 /**
  * 版本迁移。没有 `version` 字段的老文件会被上面当成 version 0。
  *
- * 目前 0 -> 1 只是补上版本号本身（结构没有变化），所以这个函数看起来像是
- * 白写的——它的价值在于**下一次**改结构时有地方可写，而不是等到那时候
- * 再来面对一堆没有版本标记的存量文件。
+ * 1 -> 2 把旧的 12 列双栏首页按原有阅读顺序铺到宽屏 24 列洞洞板：每张
+ * 标准卡维持 6 列设计宽，不把画布文字压缩；1920px 左右的屏幕因此能自然
+ * 放下四张卡。这个迁移只执行一次，之后用户拖拽出来的坐标就是新的真值。
  */
 export function migrateLayout(config: LayoutConfig): LayoutConfig {
   let { version } = config
   const modules = config.modules
+  const trash = config.trash
+  const sectionHeaders = config.sectionHeaders
 
   if (version < 1) {
     // 0 -> 1：`version` 字段本身是这一版引入的，结构没有其它变化
     version = 1
   }
+
+  if (version < 2) {
+    const ordered = [...modules].sort((a, b) => a.y - b.y || a.x - b.x)
+    const rowBottoms = [0, 0, 0, 0]
+    const boardModules = ordered.map((module, index) => {
+      const column = index % 4
+      const y = rowBottoms[column]
+      rowBottoms[column] += module.h
+      return { ...module, x: column * 6, y }
+    })
+    modules.splice(0, modules.length, ...boardModules)
+    version = 2
+  }
+
+  // 2 -> 3：模块实例新增 surfaceMode。它是可选字段；缺失时渲染侧按
+  // transparent 处理，因此无需给存量布局批量写入同义的默认值。
+  if (version < 3) version = 3
+
+  // 3 -> 4：移除第十七轮默认高度留下的无效底部空白。仅收紧旧的精确
+  // 默认值，用户已经手动放大的模块不动；标题为空时由 App 的默认标题补齐。
+  if (version < 4) {
+    modules.forEach((module) => {
+      if (module.contentKind === 'profile' && module.templateId === 'compact' && module.h === 9) module.h = 7
+      else if (module.contentKind === 'widget' && module.h === 5) module.h = 4
+      else if ((module.contentKind === 'project' || module.contentKind === 'education' || module.contentKind === 'experience') && module.h === 9) module.h = 6
+    })
+    version = 4
+  }
+
+  // 4 -> 5：逐模块的 surfaceOpacity / surfaceBlur 都是可选覆盖值。存量模块
+  // 缺失时继续继承全局玻璃默认值，不写入冗余字段。
+  if (version < 5) version = 5
 
   if (version > CONFIG_VERSION) {
     warn(
@@ -154,7 +248,7 @@ export function migrateLayout(config: LayoutConfig): LayoutConfig {
     )
   }
 
-  return { version: CONFIG_VERSION, modules }
+  return { version: CONFIG_VERSION, modules, trash, sectionHeaders }
 }
 
 /* ===================== profile.json ===================== */
@@ -238,6 +332,8 @@ export function normalizeCanvasElements(raw: unknown, where: string): CanvasElem
       content: str(item.content),
       zIndex: num(item.zIndex, index),
       fontSize: typeof item.fontSize === 'number' ? item.fontSize : undefined,
+      backgroundColor: typeof item.backgroundColor === 'string' ? item.backgroundColor : undefined,
+      linkHref: typeof item.linkHref === 'string' ? item.linkHref : undefined,
       lockAspectRatio: typeof item.lockAspectRatio === 'boolean' ? item.lockAspectRatio : undefined,
       alt: typeof item.alt === 'string' ? item.alt : undefined,
       // color 是可选的"用户显式指定过颜色"标记，不存在就保持不存在
@@ -261,6 +357,53 @@ function normalizeAppearance(raw: unknown): ModuleAppearance | undefined {
   const opacity = Math.min(1, Math.max(MIN_MODULE_OPACITY, num(raw.opacity, DEFAULT_MODULE_APPEARANCE.opacity)))
   const blur = Math.min(40, Math.max(0, num(raw.blur, DEFAULT_MODULE_APPEARANCE.blur)))
   return { opacity, blur }
+}
+
+/** 一个成绩数据点：year 缺失/百分比不是有限数字就跳过这一条，不让整份
+ *  degree 数据因为一个坏点作废 */
+function normalizeScoreHistory(raw: unknown): DegreeScorePoint[] {
+  if (!Array.isArray(raw)) return []
+  const result: DegreeScorePoint[] = []
+  raw.forEach((item, index) => {
+    if (!isObject(item)) return
+    const year = str(item.year)
+    if (!year) {
+      warn(`profile.json 的 degree.scoreHistory[${index}] 缺少 year，已跳过`)
+      return
+    }
+    if (typeof item.percentage !== 'number' || !Number.isFinite(item.percentage)) {
+      warn(`profile.json 的 degree.scoreHistory[${index}] 的 percentage 不是有效数字，已跳过`)
+      return
+    }
+    result.push({ year, percentage: item.percentage })
+  })
+  return result
+}
+
+/**
+ * 学位信息展示（第十五轮）。缺失/不是对象时返回 undefined——这是可选功能，
+ * 没配置就完全不渲染，不是回退到一份占位数据。
+ *
+ * `scoreHistory` 至少要有一个有效数据点才算这份 degree 数据可用，否则图表
+ * 没有东西可画，整个学位区块跟没配置一样直接跳过（但仍然警告，方便排查
+ * 是不是数据写错了，而不是故意不展示）。
+ */
+function normalizeDegree(raw: unknown): DegreeInfo | undefined {
+  if (!isObject(raw)) return undefined
+  const scoreHistory = normalizeScoreHistory(raw.scoreHistory)
+  if (scoreHistory.length === 0) {
+    warn('profile.json 的 degree.scoreHistory 没有任何有效数据点，已忽略整个 degree 字段')
+    return undefined
+  }
+  return {
+    levelLabel: str(raw.levelLabel),
+    overallLabel: str(raw.overallLabel),
+    tooltip: str(raw.tooltip),
+    scoreHistory,
+    honoursThreshold: num(raw.honoursThreshold, 70),
+    thresholdLabel: str(raw.thresholdLabel),
+    summary: str(raw.summary),
+  }
 }
 
 export function normalizeProfile(raw: unknown): ProfileSeed {
@@ -289,6 +432,7 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
     // 收藏跟着配置导入；逐项校验在 unsplashFavorites.ts 里做（跳过坏的那条，
     // 不让整份收藏作废），这里只负责把字段透过来
     unsplashFavorites: Array.isArray(raw.unsplashFavorites) ? (raw.unsplashFavorites as ProfileSeed['unsplashFavorites']) : undefined,
+    degree: normalizeDegree(raw.degree),
     canvasElements: normalizeCanvasElements(raw.canvasElements, 'profile.json'),
   }
 }
@@ -313,6 +457,31 @@ function normalizeItem(raw: unknown, where: string): ContentItemSeed | null {
       ? Object.fromEntries(Object.entries(raw.links).filter(([, v]) => typeof v === 'string') as [string, string][])
       : {},
     image: str(raw.image),
+    routeStops: Array.isArray(raw.routeStops) ? raw.routeStops.filter((item): item is string => typeof item === 'string') : undefined,
+    visitedPlaces: Array.isArray(raw.visitedPlaces) ? raw.visitedPlaces.filter((item): item is string => typeof item === 'string') : undefined,
+    // 十六进制颜色值，缺失就是 undefined（跟随主题），不在这里校验格式是
+    // 不是合法的 #rrggbb——写坏了浏览器会当成无效 CSS 颜色忽略，不会崩，
+    // 校验的收益跟复杂度不成比例
+    accentColor: typeof raw.accentColor === 'string' && raw.accentColor ? raw.accentColor : undefined,
+    chipPositions: isObject(raw.chipPositions)
+      ? Object.fromEntries(Object.entries(raw.chipPositions)
+        .flatMap(([key, value]) => isObject(value)
+          && typeof value.x === 'number' && Number.isFinite(value.x)
+          && typeof value.y === 'number' && Number.isFinite(value.y)
+          ? [[key, {
+              x: Math.min(1, Math.max(0, value.x)),
+              y: Math.min(1, Math.max(0, value.y)),
+            }]]
+          : []))
+      : undefined,
+    // 继续读取旧配置，避免导入历史文件时报错；新版胶囊渲染不再叠加这些
+    // 像素偏移，因为它们正是模块缩放后位置漂移的根因。
+    chipOffsets: isObject(raw.chipOffsets)
+      ? Object.fromEntries(Object.entries(raw.chipOffsets)
+        .flatMap(([key, value]) => isObject(value) && typeof value.x === 'number' && typeof value.y === 'number'
+          ? [[key, { x: value.x, y: value.y }]]
+          : []))
+      : undefined,
     canvasElements: normalizeCanvasElements(raw.canvasElements, `${where}#${raw.id}`),
   }
 }
@@ -330,12 +499,13 @@ function normalizeList(raw: unknown, where: string): ContentItemSeed[] {
 export function normalizeContent(raw: unknown): ContentData {
   if (!isObject(raw)) {
     warn('content.json 不是一个对象，回退到空内容')
-    return { projects: [], education: [], experience: [] }
+    return { projects: [], education: [], experience: [], widgets: [] }
   }
   return {
     projects: normalizeList(raw.projects, 'projects'),
     education: normalizeList(raw.education, 'education'),
     experience: normalizeList(raw.experience, 'experience'),
+    widgets: normalizeList(raw.widgets, 'widgets'),
   }
 }
 
@@ -362,7 +532,7 @@ export function checkImportedConfig(raw: unknown): ImportCheckResult {
     return { ok: false, kind: null, message: '这个文件的内容不是一个 JSON 对象，无法识别。' }
   }
   if (Array.isArray(raw.modules)) return { ok: true, kind: 'layout', message: '' }
-  if (Array.isArray(raw.projects) || Array.isArray(raw.education) || Array.isArray(raw.experience)) {
+  if (Array.isArray(raw.projects) || Array.isArray(raw.education) || Array.isArray(raw.experience) || Array.isArray(raw.widgets)) {
     return { ok: true, kind: 'content', message: '' }
   }
   if (typeof raw.name === 'string' && 'canvasElements' in raw) {

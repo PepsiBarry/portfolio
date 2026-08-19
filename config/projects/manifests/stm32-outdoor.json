@@ -1,0 +1,57 @@
+{
+  "assembly-1": {
+    "fallback": "jpg",
+    "width": 1200,
+    "height": 1148
+  },
+  "assembly-2": {
+    "fallback": "jpg",
+    "width": 1200,
+    "height": 1059
+  },
+  "case-wireframe": {
+    "fallback": "png",
+    "width": 1128,
+    "height": 580
+  },
+  "case-slicing": {
+    "fallback": "jpg",
+    "width": 328,
+    "height": 281
+  },
+  "case-solid": {
+    "fallback": "jpg",
+    "width": 496,
+    "height": 565
+  },
+  "dashboard-normal": {
+    "fallback": "png",
+    "width": 1269,
+    "height": 634
+  },
+  "dashboard-sos": {
+    "fallback": "png",
+    "width": 1265,
+    "height": 628
+  },
+  "sensors-labeled": {
+    "fallback": "jpg",
+    "width": 554,
+    "height": 351
+  },
+  "pcb-layout": {
+    "fallback": "png",
+    "width": 284,
+    "height": 261
+  },
+  "pcb-back": {
+    "fallback": "jpg",
+    "width": 554,
+    "height": 375
+  },
+  "signal-flow": {
+    "fallback": "png",
+    "width": 692,
+    "height": 357
+  }
+}

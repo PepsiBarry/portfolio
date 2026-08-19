@@ -4,7 +4,7 @@ import type Konva from 'konva'
 import type { Box } from '../alignmentGuides'
 import type { CanvasElement } from '../types'
 import { useNodeRegistration, setStageCursor, useDragTransformHandlers } from './canvasElementHooks'
-import { resolveTextFill, useCanvasColors } from '../canvasTheme'
+import { resolveChipFill, resolveTextFill, useCanvasColors } from '../canvasTheme'
 
 /**
  * 画布里的文字元素。从 CanvasModule.tsx 拆出来单独成文件（第七轮代码整理）。
@@ -62,7 +62,7 @@ export default function EditableText({
   const shapeRef = useRef<Konva.Text>(null)
   // 编辑中该元素的 Konva 节点整个不渲染，注册表里也要同步清掉（用 isEditing
   // 作为额外依赖），否则共用的 Transformer 会绑到一个已经卸载的节点上
-  useNodeRegistration(element.id, shapeRef, onNodeRef, [isEditing])
+  useNodeRegistration(element.id, shapeRef, onNodeRef, isEditing)
   const { handleDragMove, handleDragEnd, handleTransformEnd } = useDragTransformHandlers(
     element,
     elements,
@@ -70,6 +70,7 @@ export default function EditableText({
     shapeRef,
     onChange,
     onInteractionUpdate,
+    !!element.backgroundColor,
   )
 
   // 编辑中：Konva 节点隐藏，改由 HTML 覆盖层接管显示与交互
@@ -77,6 +78,18 @@ export default function EditableText({
 
   return (
     <>
+      {element.backgroundColor && (
+        <Rect
+          x={element.x}
+          y={element.y}
+          width={element.width}
+          height={element.height}
+          rotation={element.rotation}
+          fill={resolveChipFill(element.backgroundColor, colors)}
+          cornerRadius={element.cornerRadius ?? 10}
+          listening={false}
+        />
+      )}
       {/* 未选中时的淡边界提示（UX_REVIEW.md F1）：文字元素实际是一个有 width/height
           的矩形可点区域，但 Konva <Text> 本身没有背景/边框，选中前完全看不出这块
           区域有多大、点哪里能选中——加一个很淡的虚线框，让用户不用先点一下试错
@@ -105,18 +118,22 @@ export default function EditableText({
         height={element.height}
         rotation={element.rotation}
         fontSize={element.fontSize ?? 20}
+        align={element.linkHref ? 'center' : 'left'}
+        verticalAlign={element.linkHref ? 'middle' : 'top'}
         // 没写过 color 字段 = 未指定 = 跟随主题；写过就原样用（用户创作意图）。
         // 规则和向后兼容说明见 src/canvasTheme.ts 的 resolveTextFill()
         fill={resolveTextFill(element.color, colors)}
         // 访客浏览模式（isEditMode=false）下不可拖拽，也不响应点击/双击——
         // 只展示内容本身，见 UX_REVIEW.md 之后新增的"站主编辑/访客浏览"分离需求
         draggable={isEditMode}
-        onClick={isEditMode ? (e) => onSelect(e.evt.shiftKey) : undefined}
-        onTap={isEditMode ? () => onSelect(false) : undefined}
+        onClick={isEditMode
+          ? (e) => onSelect(e.evt.shiftKey)
+          : element.linkHref ? () => { window.location.assign(element.linkHref!) } : undefined}
+        onTap={isEditMode ? () => onSelect(false) : element.linkHref ? () => { window.location.assign(element.linkHref!) } : undefined}
         onDblClick={isEditMode ? onStartEdit : undefined}
         onDblTap={isEditMode ? onStartEdit : undefined}
-        onMouseEnter={isEditMode ? (e) => setStageCursor(e, 'move') : undefined}
-        onMouseLeave={isEditMode ? (e) => setStageCursor(e, 'default') : undefined}
+        onMouseEnter={isEditMode ? (e) => setStageCursor(e, 'move') : element.linkHref ? (e) => setStageCursor(e, 'pointer') : undefined}
+        onMouseLeave={(isEditMode || element.linkHref) ? (e) => setStageCursor(e, 'default') : undefined}
         // 多选时整组联动由 Konva Transformer 自己负责（见 CanvasModule 里
         // handleGroupDragEnd 的注释），这里必须什么都不做——自己再动一次会
         // 让非拖拽元素移动两倍距离

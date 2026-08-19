@@ -15,5 +15,18 @@
   },
   "icpLicense": "湘ICP备2026035238号",
   "policeLicense": "",
+  "degree": {
+    "levelLabel": "一等荣誉学位",
+    "overallLabel": "Overall 76.32%",
+    "tooltip": "First Class Honours，英国本科学位最高等级，相当于绩点体系里的顶尖水平（通常对应 GPA 3.7+ 或年级前 10% 左右）。",
+    "scoreHistory": [
+      { "year": "2023/24", "percentage": 54.0 },
+      { "year": "2024/25", "percentage": 71.3 },
+      { "year": "2025/26", "percentage": 77.2 }
+    ],
+    "honoursThreshold": 70,
+    "thresholdLabel": "一等学位线",
+    "summary": "三年间加权平均分从 54.0% 提升到 77.2%，第二年起进入一等学位区间。"
+  },
   "canvasElements": null
 }

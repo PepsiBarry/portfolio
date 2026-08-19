@@ -16,12 +16,17 @@ interface CanvasToolbarProps {
   onChangeAlt: (alt: string) => void
   /** 修改选中文字的颜色。传 undefined = 删掉字段 = 回到'跟随主题' */
   onChangeColor: (color: string | undefined) => void
+  /** 调整选中文字字号；限制留在调用方，工具栏只提供明确的输入入口 */
+  onChangeFontSize: (fontSize: number) => void
   /** 当前主题下的默认文字色，取色器在'未指定'状态时显示它作为起点 */
   currentThemeTextColor: string
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
   canRedo: boolean
+  /** 删除当前选中的一个或多个文字/图片元素；由外置编辑器触发 */
+  onDeleteSelected: () => void
+  selectedCount: number
 }
 
 export default function CanvasToolbar({
@@ -32,11 +37,14 @@ export default function CanvasToolbar({
   onChangeLockAspectRatio,
   onChangeAlt,
   onChangeColor,
+  onChangeFontSize,
   currentThemeTextColor,
   onUndo,
   onRedo,
   canUndo,
   canRedo,
+  onDeleteSelected,
+  selectedCount,
 }: CanvasToolbarProps) {
   return (
     <>
@@ -86,6 +94,14 @@ export default function CanvasToolbar({
         >
           ↷ 重做
         </button>
+        <button
+          type="button"
+          onClick={onDeleteSelected}
+          disabled={selectedCount === 0}
+          className="min-h-[44px] rounded border border-danger px-2 py-1 text-xs text-danger hover:bg-danger-soft disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          删除选中项
+        </button>
       </div>
       {/*
         选中文字元素时的取色器。
@@ -102,6 +118,18 @@ export default function CanvasToolbar({
       */}
       {selectedElement?.type === 'text' && (
         <div className="flex min-h-[44px] flex-none flex-wrap items-center gap-2 text-xs text-ink-soft">
+          <label className="flex items-center gap-1.5">
+            <span>字号</span>
+            <input
+              type="number"
+              min="10"
+              max="72"
+              value={selectedElement.fontSize}
+              onChange={(e) => onChangeFontSize(Number(e.target.value))}
+              className="h-8 w-14 rounded border border-line bg-surface px-1 text-xs text-ink"
+              title="10 到 72 像素；只影响选中的文字"
+            />
+          </label>
           <label className="flex items-center gap-1.5">
             <span>文字颜色</span>
             <input

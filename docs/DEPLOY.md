@@ -99,12 +99,23 @@ server {
     root /var/www/portfolio;
     index index.html;
 
-    # SPA 的 history 路由回退。
-    #
-    # 当前这个项目**其实用不到**：它没有客户端路由，编辑模式是靠查询参数
-    # ?edit=1 区分的，查询参数不影响路径匹配，所有请求都落在 /。
-    # 但这条规则加着没有坏处，而且以后一旦引入 react-router，没有它就会
-    # 出现"首页能开、刷新子页面 404"这个每个人都要踩一次的坑。
+    # 编辑入口：齿轮链接到 /edit，必须在服务器层校验后才返回 SPA。
+    # 密码哈希文件不进仓库，创建方式见下面“编辑入口保护”。
+    location = /edit {
+        auth_basic "Portfolio editor";
+        auth_basic_user_file /etc/nginx/.htpasswd-portfolio-editor;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 同时保护尾随斜杠和未来可能放在 /edit/ 下的编辑资源。
+    location ^~ /edit/ {
+        auth_basic "Portfolio editor";
+        auth_basic_user_file /etc/nginx/.htpasswd-portfolio-editor;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # SPA 的 history 路由回退。项目详情页 /projects/:slug 和编辑入口 /edit
+    # 刷新时都需要它，否则会 404。
     location / {
         try_files $uri $uri/ /index.html;
     }
@@ -135,6 +146,27 @@ nginx -t && systemctl reload nginx
 
 `nginx -t` 先验语法。直接 reload 一个语法错误的配置会让整个 Nginx 起不来，
 连带其它站点一起挂掉。
+
+### 编辑入口保护
+
+访客页面右上角的齿轮会打开 `/edit`。这个路径由上面的 Nginx `auth_basic`
+保护；前端不保存密码，也不再支持 `?edit=1` 这种可绕过的公开开关。
+
+先在服务器上创建密码文件（命令会交互式要求输入用户名和密码，**不要**把
+密码写进命令历史、仓库或 `.env`）：
+
+```bash
+apt-get update && apt-get install -y apache2-utils
+htpasswd -c /etc/nginx/.htpasswd-portfolio-editor portfolio-editor
+chmod 640 /etc/nginx/.htpasswd-portfolio-editor
+nginx -t && systemctl reload nginx
+```
+
+编辑完成后，点击网页右上角“保存并退出”：当前改动会先保存到**这台设备**
+的本机预览草稿并回到访客首页，方便立即检查效果。弹层中的“同时下载三份
+配置文件”默认不勾选；只有勾选后才下载 `profile.json`、`content.json`、
+`layout.json`。将下载的文件替换到仓库 `config/` 下、重新构建并部署，改动
+才会对所有访客生效。
 
 ### HTTPS
 
@@ -183,7 +215,8 @@ certbot --nginx -d 你的域名
 - [ ] `npm run preview` 起来之后功能正常（不只是首页能打开）
 - [ ] `index.html` 里的 og:image / og:url 已经换成真实域名
 - [ ] 用手机真机打开一次（这个站最主要的访问场景就是手机）
-- [ ] 用不带 `?edit=1` 的地址确认一遍访客视图——编辑工具栏不该出现
+- [ ] 访问 `/` 确认访客视图——编辑工具栏不该出现，右上角齿轮可见
+- [ ] 点击齿轮访问 `/edit`——Nginx 应要求登录；登录后才显示编辑工具
 - [ ] 深浅两种主题各看一眼
 
 更完整的人工验证清单见 [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md)。

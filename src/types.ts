@@ -25,6 +25,34 @@ export interface CanvasElement {
   /** 仅 text 类型使用 */
   fontSize?: number
   /**
+   * 仅 text 类型使用的圆角色块底色；用于标签、分格卡片等内容视觉，不是编辑器 UI。
+   *
+   * 第十六轮（小组件视觉重做）起，这个字段除了可以是字面颜色值，也可以是
+   * 语义令牌关键字——`'chip-soft'` / `'chip-neutral'` / `'chip-strong'`，
+   * 由 `src/canvasTheme.ts` 的 `resolveChipFill()` 在渲染时解析成当前主题
+   * 对应的具体颜色。跟 `color` 字段"存不存在决定要不要跟随主题"是同一类
+   * 判断，只是这里额外多了"关键字 vs 字面值"这一层：模板生成的小组件底色
+   * 用关键字（跟随主题），如果以后允许用户在编辑器里手动选一个具体颜色，
+   * 那种情况才会写入字面值（不跟随主题，等同用户创作意图）。
+   */
+  backgroundColor?: string
+  /** 文本作为模块内跳转入口时的站内路径；缺失即普通可编辑文字。 */
+  linkHref?: string
+  /**
+   * 仅 text 类型使用，`backgroundColor` 色块的圆角半径（第十六轮）。不写时
+   * 渲染层回退到 10（原有的"轻微圆角"效果，向后兼容旧数据）。模板可以按
+   * 需要传更大的值——比如传 `height/2` 做成两端全圆的"胶囊"标签，或者传
+   * 一个正方形元素宽高的一半做成圆点/圆形指示灯。
+   */
+  cornerRadius?: number
+  /**
+   * 仅 image 类型使用（第十六轮）。`'circle'` 时占位色块按外接圆渲染，
+   * 提示这里应该放一张头像；一旦用户换上真实图片，圆形与否取决于那张图片
+   * 本身有没有透明通道（比如用外置编辑器的"圆形裁切"上传），这里不对已有
+   * 图片做二次裁切/遮罩——不写这个字段就是普通矩形，向后兼容旧数据。
+   */
+  imageShape?: 'circle'
+  /**
    * 仅 text 类型使用，文字颜色（第五轮新增）。
    *
    * **可选是有意的，不是偷懒**：这个字段"存不存在"本身就是"用户有没有
@@ -56,7 +84,7 @@ export interface CanvasElement {
 export const PLACEHOLDER_IMAGE_CONTENT = 'placeholder-image'
 
 /** 内容类型：决定用哪份官方模板生成默认画布元素 */
-export type ContentKind = 'profile' | 'project' | 'education' | 'experience'
+export type ContentKind = 'profile' | 'project' | 'education' | 'experience' | 'widget'
 
 /**
  * 网站背景：跟随主题 / 纯色 / 静态图片 / 预设动画 / 用户上传视频（或 GIF）/
@@ -139,7 +167,8 @@ export interface ModuleAppearance {
   blur: number
 }
 
-export const DEFAULT_MODULE_APPEARANCE: ModuleAppearance = { opacity: 1, blur: 8 }
+/** 玻璃模块未单独设置时的全局默认：55% 底色既能看出背景虚化，也仍可读。 */
+export const DEFAULT_MODULE_APPEARANCE: ModuleAppearance = { opacity: 0.55, blur: 8 }
 
 /**
  * 透明度下限。低于这个值文字就开始压在背景细节上、怎么加阴影都救不回来，
@@ -162,6 +191,43 @@ export function moduleOpacityFloor(theme: string | undefined): number {
 
 /** 低于这个透明度时给卡片文字加描边阴影（见 index.css 的 .module-card） */
 export const LOW_OPACITY_THRESHOLD = 0.75
+
+/**
+ * 三年成绩进度图里的一个数据点（第十五轮）。
+ * `year` 是柱子下方标注的学年短标签（如 `"2023/24"`），`percentage` 是
+ * 加权平均分（0~100）。数组长度不写死为 3——组件按实际长度动态分配柱子
+ * 宽度，其他人 fork 之后如果换成 2 年或 4 年的数据也不需要改代码。
+ */
+export interface DegreeScorePoint {
+  year: string
+  percentage: number
+}
+
+/**
+ * "个人信息"模块里学位信息展示的数据（第十五轮）。整个字段可选——没有这份
+ * 数据（老配置 / 不需要展示学位信息的 fork）时，画布上完全不渲染这一块，
+ * 不是留白占位。
+ *
+ * 这批数据只用于**展示**，不包含任何身份识别信息（学号/证件号/出生日期/
+ * 住址等）——那些不应该出现在公开网站上，也不属于"学位信息展示"这个功能
+ * 的范畴，见 CLAUDE.md。
+ */
+export interface DegreeInfo {
+  /** 学位等级标签，如 "一等荣誉学位" */
+  levelLabel: string
+  /** 总评分标签，如 "Overall 76.32%" */
+  overallLabel: string
+  /** 信息图标悬停/点击后弹出的说明文字 */
+  tooltip: string
+  /** 三年（或任意年数）加权平均分变化，按时间顺序排列 */
+  scoreHistory: DegreeScorePoint[]
+  /** 一等学位分数线（百分比数值，如 70），画一条横穿图表的虚线标注 */
+  honoursThreshold: number
+  /** 分数线旁边的文字标注，如 "一等学位线" */
+  thresholdLabel: string
+  /** 图表下方的一句话说明 */
+  summary: string
+}
 
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {
@@ -208,6 +274,11 @@ export interface ProfileSeed {
     photographerUrl: string
     alt?: string
   }[]
+  /**
+   * 学位信息展示（第十五轮）。可选——没有这个字段时"个人信息"模块完全不
+   * 渲染学位标签和成绩图表，不是空白占位。
+   */
+  degree?: DegreeInfo
   /** 首次创建（未保存过）时为 null，此时由模板生成初始画布元素 */
   canvasElements: CanvasElement[] | null
 }
@@ -224,6 +295,25 @@ export interface ContentItemSeed {
   description: string
   links: Record<string, string>
   image: string
+  /** 旅行航迹小组件可选数据。其余内容类型忽略这两个字段。 */
+  routeStops?: string[]
+  visitedPlaces?: string[]
+  /**
+   * 小组件实例自己的强调色（第十七轮，日历/时钟小组件用）——十六进制
+   * 颜色值，比如 `"#f97316"`。不存在就跟随主题的 `--accent`，判断规则
+   * 跟 `CanvasElement.color`（画布文字颜色）是同一个模式："字段存不存在"
+   * 本身就是"用户有没有显式指定过"的标记，见 `canvasTheme.ts` 顶部注释。
+   * 其余内容类型/小组件类型忽略这个字段。
+   */
+  accentColor?: string
+  /**
+   * 标签小组件每枚胶囊在自身可用区域里的归一化位置（0..1）。key 是标签索引，
+   * 而不是文字内容，因此改字不会改变位置；归一化坐标让模块缩放后仍保持相对
+   * 位置，并由渲染层按胶囊真实尺寸钳制在边界内。
+   */
+  chipPositions?: Record<string, { x: number; y: number }>
+  /** 旧版“自动排版 + 像素偏移”的兼容字段；新渲染不再使用。 */
+  chipOffsets?: Record<string, { x: number; y: number }>
   /** 首次创建（未保存过）时为 null，此时由模板生成初始画布元素 */
   canvasElements: CanvasElement[] | null
 }

@@ -27,10 +27,35 @@ import { useEffect, useState } from 'react'
 export interface CanvasColors {
   /** 文字元素的默认颜色（未指定颜色时用它） */
   textDefault: string
+  /** 次要文字色（--text-secondary），用于图注/说明这类不需要跟主文字
+   *  抢视觉重心的内容——第十五轮学位信息图表新增，跟"内容色 vs 工具色"
+   *  的区分是两回事：这不是用户可自定义的创作色，是固定跟随主题的
+   *  次要文字色，本质上更接近下面的工具色一类，只是拆出来命名区分用途 */
+  textSecondary: string
   /** 未选中文字元素的淡边界提示 */
   textHintStroke: string
   /** 选中态 / 变换控制柄 / 框选矩形的主色 */
   toolAccent: string
+  /**
+   * 结构化数据可视化内容的强调色（--accent），第十五轮学位信息图表的柱子
+   * 用这个，不用 toolAccent——语义上不一样：toolAccent 是"编辑器 UI"，这个
+   * 是"画在画布上、访客也会看到的展示内容"，虽然读的是同一个 CSS 令牌、
+   * 当前取值也相同，但两者概念上是独立的，拆开命名是为了以后如果两者需要
+   * 分道扬镳（比如给图表专门配一个跟 accent 不同的强调色）时改起来不用
+   * 牵连"编辑器选中框用什么颜色"这条完全不相关的逻辑。
+   */
+  chartAccent: string
+  /**
+   * 小组件"胶囊标签/分格卡片"的两档底色，供 `resolveChipFill()` 按
+   * `backgroundColor` 里的语义关键字挑选（第十六轮）。刻意不新增任何色相——
+   * `chipSoft` 复用已有的 `--accent-soft-bg`（浅浅一层强调色），`chipNeutral`
+   * 复用 `--bg-elevated`（跟卡片底色同一套中性灰阶的"抬升层"）。两个基调
+   * 交替排列时天然有节奏感，又不会引入跟"危险/成功/警告"撞车的新色相——
+   * 状态色的语义是留给真正表示状态的场合用的，不该被"这是第几个标签"这种
+   * 纯装饰性的交替借用。
+   */
+  chipSoft: string
+  chipNeutral: string
   /** 框选矩形的半透明填充 */
   marqueeFill: string
   /** 变换控制柄的填充色（描边用 toolAccent） */
@@ -57,8 +82,12 @@ function readCanvasColors(): CanvasColors {
   if (typeof document === 'undefined') {
     return {
       textDefault: '#1f2937',
+      textSecondary: '#4b5563',
       textHintStroke: '#d5d8dd',
       toolAccent: '#1d4ed8',
+      chartAccent: '#1d4ed8',
+      chipSoft: '#eff6ff',
+      chipNeutral: '#f3f4f6',
       marqueeFill: 'rgba(29,78,216,0.12)',
       handleFill: '#ffffff',
       placeholderFill: '#93c5fd',
@@ -72,8 +101,12 @@ function readCanvasColors(): CanvasColors {
   const accent = token(s, '--accent', '#1d4ed8')
   return {
     textDefault: token(s, '--text-primary', '#1f2937'),
+    textSecondary: token(s, '--text-secondary', '#4b5563'),
     textHintStroke: token(s, '--border', '#d5d8dd'),
     toolAccent: accent,
+    chartAccent: accent,
+    chipSoft: token(s, '--accent-soft-bg', '#eff6ff'),
+    chipNeutral: token(s, '--bg-elevated', '#f3f4f6'),
     // 框选矩形要半透明，令牌里存的是不透明色，这里用 color-mix 在 CSS 侧
     // 算不了（已经出了 CSS 的作用域），所以单独给一个专用令牌
     marqueeFill: token(s, '--canvas-marquee-fill', 'rgba(29,78,216,0.12)'),
@@ -124,4 +157,25 @@ export function useCanvasColors(): CanvasColors {
  */
 export function resolveTextFill(elementColor: string | undefined, colors: CanvasColors): string {
   return elementColor ?? colors.textDefault
+}
+
+/**
+ * 解析 `backgroundColor` 字段（第十六轮）：三个语义关键字映射到当前主题的
+ * 具体颜色，跟着 `data-theme` 切换；不认识的字符串（未来如果允许用户手选
+ * 具体颜色）原样透传，当成字面颜色值使用——不在这里报错或兜底成某个默认
+ * 色，保持"没有显式处理的情况就原样使用"这条跟 `resolveTextFill` 一致的
+ * 简单规则。
+ */
+export function resolveChipFill(backgroundColor: string | undefined, colors: CanvasColors): string | undefined {
+  if (!backgroundColor) return undefined
+  switch (backgroundColor) {
+    case 'chip-soft':
+      return colors.chipSoft
+    case 'chip-neutral':
+      return colors.chipNeutral
+    case 'chip-strong':
+      return colors.chartAccent
+    default:
+      return backgroundColor
+  }
 }
