@@ -1089,16 +1089,6 @@ function App() {
     }))
   }
 
-  const handleWidgetChipPositionsChange = (module: LayoutModuleConfig, chipPositions: Record<string, { x: number; y: number }>) => {
-    if (module.contentKind !== 'widget' || (module.templateId !== 'interests' && module.templateId !== 'location')) return
-    setContentData((previous) => ({
-      ...previous,
-      widgets: previous.widgets.map((item) => item.id === module.refId
-        ? { ...item, chipPositions, chipOffsets: undefined }
-        : item),
-    }))
-  }
-
   /** 从首页暂时移除模块。内容不删，完整布局记录转入回收箱，随时可恢复。 */
   const handleRecycleActiveModule = () => {
     if (!activeModule) return
@@ -1679,8 +1669,6 @@ function App() {
                   surfaceOpacity={mod.surfaceOpacity}
                   surfaceBlur={mod.surfaceBlur}
                   onWidgetChipsChange={(chips) => handleWidgetChipsChange(mod, chips)}
-                  widgetChipPositions={(seed as ContentItemSeed).chipPositions}
-                  onWidgetChipPositionsChange={(positions) => handleWidgetChipPositionsChange(mod, positions)}
                   onSave={(elements) => handleModuleSave(mod, elements)}
                   isEditMode={isEditMode}
                   isActiveEditor={activeModuleId === mod.moduleId}
@@ -1754,8 +1742,6 @@ function App() {
                   surfaceOpacity={mod.surfaceOpacity}
                   surfaceBlur={mod.surfaceBlur}
                   onWidgetChipsChange={(chips) => handleWidgetChipsChange(mod, chips)}
-                  widgetChipPositions={(seed as ContentItemSeed).chipPositions}
-                  onWidgetChipPositionsChange={(positions) => handleWidgetChipPositionsChange(mod, positions)}
                   onSave={(elements) => handleModuleSave(mod, elements)}
                   isEditMode={isEditMode}
                   isActiveEditor={activeModuleId === mod.moduleId}

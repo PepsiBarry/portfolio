@@ -127,11 +127,9 @@ interface CanvasModuleProps {
   detail?: { href: string; label: string } | null
   /** RGL 固定高度格才允许按高度扩展画布；纵向自然流模式不参与，避免自增高。 */
   fillHeight?: boolean
-  widgetChipPositions?: Record<string, { x: number; y: number }>
-  onWidgetChipPositionsChange?: (positions: Record<string, { x: number; y: number }>) => void
 }
 
-export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode, isActiveEditor = false, templateId, isBareSurface = false, onWidgetChipsChange, detail = null, fillHeight = true, widgetChipPositions, onWidgetChipPositionsChange }: CanvasModuleProps) {
+export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEditMode, isActiveEditor = false, templateId, isBareSurface = false, onWidgetChipsChange, detail = null, fillHeight = true }: CanvasModuleProps) {
   // 画布工具层的颜色（选中框/控制柄/框选矩形）。Konva 画在 canvas 上，
   // 不认 CSS 变量，得先解析成具体值——见 src/canvasTheme.ts
   const colors = useCanvasColors()
@@ -1138,8 +1136,6 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
               onChange={onWidgetChipsChange}
               width={stageSize.width}
               height={stageSize.height}
-              positions={widgetChipPositions}
-              onPositionsChange={onWidgetChipPositionsChange ?? (() => {})}
             />
           )}
           {editingElement && (

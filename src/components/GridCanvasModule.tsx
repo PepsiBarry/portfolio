@@ -48,15 +48,13 @@ interface GridCanvasModuleProps {
    */
   detail?: { href: string; label: string } | null
   templateId?: string
-  /** 非项目模块的独立背景模式；项目始终保留实体信息卡外观。 */
+  /** 每个模块（含项目卡片）各自独立的背景模式。 */
   surfaceMode?: ModuleSurfaceMode
   /** 当前模块的玻璃外观覆盖值；不设置时继承全局默认。 */
   surfaceOpacity?: number
   surfaceBlur?: number
   /** 标签列表型小组件内联编辑后的完整标签序列。 */
   onWidgetChipsChange?: (chips: string[]) => void
-  widgetChipPositions?: Record<string, { x: number; y: number }>
-  onWidgetChipPositionsChange?: (positions: Record<string, { x: number; y: number }>) => void
   /** 外置编辑器当前选中的模块；只高亮，不改变访客模式的内容呈现 */
   isActiveEditor?: boolean
   /** 框选多选命中的模块（第十八轮新增）；跟 isActiveEditor 是两种独立的
@@ -91,8 +89,6 @@ export default function GridCanvasModule({
   surfaceOpacity,
   surfaceBlur,
   onWidgetChipsChange,
-  widgetChipPositions,
-  onWidgetChipPositionsChange,
   isActiveEditor = false,
   isMultiSelected = false,
   isAppearanceSelectionMode = false,
@@ -153,8 +149,6 @@ export default function GridCanvasModule({
           onWidgetChipsChange={onWidgetChipsChange}
           detail={detail}
           fillHeight={fillHeight}
-          widgetChipPositions={widgetChipPositions}
-          onWidgetChipPositionsChange={onWidgetChipPositionsChange}
         />
       </div>
     </div>

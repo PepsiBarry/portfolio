@@ -486,6 +486,11 @@ function normalizeItem(raw: unknown, where: string): ContentItemSeed | null {
     // 不是合法的 #rrggbb——写坏了浏览器会当成无效 CSS 颜色忽略，不会崩，
     // 校验的收益跟复杂度不成比例
     accentColor: typeof raw.accentColor === 'string' && raw.accentColor ? raw.accentColor : undefined,
+    // chipPositions / chipOffsets 都是更早期"胶囊自由拖拽定位"架构下的
+    // 存量字段（第二十八轮改成流式自动换行布局，不再需要存放任何坐标）。
+    // 两个字段都只在这里保留读取——继续解析旧配置文件里可能存在的这两个
+    // key，避免导入历史 content.json 时因为多出未知字段而报警；当前渲染
+    // 完全不读取它们，新导出的配置也不会再写入。
     chipPositions: isObject(raw.chipPositions)
       ? Object.fromEntries(Object.entries(raw.chipPositions)
         .flatMap(([key, value]) => isObject(value)
@@ -497,8 +502,6 @@ function normalizeItem(raw: unknown, where: string): ContentItemSeed | null {
             }]]
           : []))
       : undefined,
-    // 继续读取旧配置，避免导入历史文件时报错；新版胶囊渲染不再叠加这些
-    // 像素偏移，因为它们正是模块缩放后位置漂移的根因。
     chipOffsets: isObject(raw.chipOffsets)
       ? Object.fromEntries(Object.entries(raw.chipOffsets)
         .flatMap(([key, value]) => isObject(value) && typeof value.x === 'number' && typeof value.y === 'number'
