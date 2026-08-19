@@ -210,7 +210,7 @@ export default function BackgroundPicker({
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
             {isModuleSelectionMode
-              ? '现在直接点击画布中的模块，可连续多选或取消；项目卡片不参与。'
+              ? '现在直接点击画布中的模块，可连续多选或取消。'
               : '先选择要处理的模块，再统一应用毛玻璃、透明背景和参数。'}
           </p>
           <div className="mt-2 grid grid-cols-3 gap-1.5">

@@ -600,9 +600,7 @@ function App() {
   const [downloadConfigOnExit, setDownloadConfigOnExit] = useState(false)
   /** 模块卡片透明度/毛玻璃（全局外观设置，存进 profile.json 跟着导出） */
   const moduleAppearance = profileData.moduleAppearance ?? DEFAULT_MODULE_APPEARANCE
-  const glassTargetModules = layoutModules.filter((module) =>
-    module.contentKind !== 'project' && glassTargetIds.has(module.moduleId),
-  )
+  const glassTargetModules = layoutModules.filter((module) => glassTargetIds.has(module.moduleId))
   const firstGlassTarget = glassTargetModules[0]
   const glassEditorAppearance = firstGlassTarget
     ? {
@@ -804,10 +802,10 @@ function App() {
     && activeSeed
     ? { color: (activeSeed as ContentItemSeed).accentColor }
     : null
-  const activeSurfaceMode: ModuleSurfaceMode | null = activeModule && activeModule.contentKind !== 'project'
+  const activeSurfaceMode: ModuleSurfaceMode | null = activeModule
     ? activeModule.surfaceMode ?? 'transparent'
     : null
-  const activeSurfaceAppearance = activeModule && activeModule.contentKind !== 'project'
+  const activeSurfaceAppearance = activeModule
     ? { opacity: activeModule.surfaceOpacity, blur: activeModule.surfaceBlur }
     : null
 
@@ -1011,14 +1009,14 @@ function App() {
 
   /** 每个非项目模块独立保存背景模式；不复用 profile 的旧全局卡片外观设置。 */
   const handleSurfaceModeChange = (surfaceMode: ModuleSurfaceMode) => {
-    if (!activeModule || activeModule.contentKind === 'project') return
+    if (!activeModule) return
     setLayoutModules((previous) => previous.map((module) =>
       module.moduleId === activeModule.moduleId ? { ...module, surfaceMode } : module,
     ))
   }
 
   const handleSurfaceAppearanceChange = (appearance: { opacity?: number; blur?: number } | null) => {
-    if (!activeModule || activeModule.contentKind === 'project') return
+    if (!activeModule) return
     setLayoutModules((previous) => previous.map((module) => {
       if (module.moduleId !== activeModule.moduleId) return module
       return appearance
@@ -1049,9 +1047,7 @@ function App() {
   const applySurfaceModeToGlassTargets = (surfaceMode: ModuleSurfaceMode) => {
     if (glassTargetIds.size === 0) return
     setLayoutModules((previous) => previous.map((module) =>
-      module.contentKind !== 'project' && glassTargetIds.has(module.moduleId)
-        ? { ...module, surfaceMode }
-        : module,
+      glassTargetIds.has(module.moduleId) ? { ...module, surfaceMode } : module,
     ))
   }
 
@@ -1061,7 +1057,7 @@ function App() {
       return
     }
     setLayoutModules((previous) => previous.map((module) =>
-      module.contentKind !== 'project' && glassTargetIds.has(module.moduleId)
+      glassTargetIds.has(module.moduleId)
         ? { ...module, surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
         : module,
     ))
@@ -1162,7 +1158,7 @@ function App() {
       w: width,
       h: height,
       templateId,
-      surfaceMode: kind === 'project' ? undefined : 'transparent',
+      surfaceMode: 'transparent',
     }
     const key = contentListKey(kind)
     setContentData((prev) => ({ ...prev, [key]: [...prev[key], blank] }))
@@ -1748,7 +1744,7 @@ function App() {
                   isEditMode={isEditMode}
                   isActiveEditor={activeModuleId === mod.moduleId}
                   isMultiSelected={selectedModuleIds.has(mod.moduleId)}
-                  isAppearanceSelectionMode={isGlassSelectionMode && mod.contentKind !== 'project'}
+                  isAppearanceSelectionMode={isGlassSelectionMode}
                   isAppearanceSelected={glassTargetIds.has(mod.moduleId)}
                   onAppearanceTargetToggle={() => toggleGlassTarget(mod.moduleId)}
                   onActivate={(anchor) => handleActivateModule(mod.moduleId, anchor)}

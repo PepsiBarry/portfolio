@@ -396,11 +396,11 @@ body {
 }
 
 /*
- * 非项目模块（个人信息、教育、实习、全部小组件）的独立展示表面。
- *
- * 这组 class 不复用 `.module-card`：项目的实体信息卡保留原有边框与底色，
- * 其它模块则可逐实例选择透明或无边框毛玻璃。编辑时额外的虚线/蓝环由
- * React class 单独叠加，不会泄漏到访客模式。
+ * 全部模块（含项目卡片，第二十八轮起）的独立展示表面：逐实例选择透明或
+ * 无边框毛玻璃。`.module-card` 是更早期"项目保留实体卡壳"架构下的样式，
+ * 现在已经没有任何组件的 className 引用它（GridCanvasModule 一律走
+ * `isBareSurface`），留着只是不再删——这组 class 才是当前实际生效的路径。
+ * 编辑时额外的虚线/蓝环由 React class 单独叠加，不会泄漏到访客模式。
  */
 .content-module.surface-transparent,
 .module-surface-bare {
