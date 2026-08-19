@@ -1073,14 +1073,28 @@ function App() {
       setProfileData((previous) => ({ ...previous, moduleAppearance: appearance }))
       return
     }
+    // 根因（第二十九轮排查确认）：这两根滑杆只写 surfaceOpacity/surfaceBlur，
+    // 从不touch surfaceMode。CSS 里只有 `.content-module.surface-glass` 会
+    // 读 --module-instance-opacity/--module-instance-blur 这两个变量——
+    // `.surface-transparent` 的规则是纯 `background: transparent`，完全不
+    // 引用它们。所选模块如果还没点过"应用毛玻璃"（默认就是 transparent），
+    // 滑杆拖动确实把新值实时写进了 state 和 DOM 内联变量（用 localStorage
+    // 草稿 + computed style 逐项核对过，三个模块同步更新，不是"只写了
+    // 第一个/最后一个"），但因为 surfaceMode 不是 glass，这两个变量在
+    // CSS 里根本没人读，画布上自然一点变化都看不出——肉眼看到的"滑杆动了、
+    // 画面没动"完全是真的，只是写入链路本身没坏。
+    // 修复：调这两根滑杆时顺带把还没开毛玻璃的目标一并转成 glass，不再
+    // 要求用户先点一次"应用毛玻璃"才能看到调节生效——拖滑杆本身就该有
+    // 即时反馈，这是当前唯一合理的默认行为，而不是让用户猜"是不是要先点
+    // 别的按钮"。
     setLayoutModules((previous) => previous.map((module) =>
       glassTargetIds.has(module.moduleId)
-        ? { ...module, surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
+        ? { ...module, surfaceMode: 'glass', surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
         : module,
     ))
     setSectionHeaders((previous) => previous.map((header) =>
       glassTargetIds.has(header.id)
-        ? { ...header, surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
+        ? { ...header, surfaceMode: 'glass', surfaceOpacity: appearance.opacity, surfaceBlur: appearance.blur }
         : header,
     ))
   }

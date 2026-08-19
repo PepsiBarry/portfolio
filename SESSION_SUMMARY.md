@@ -1,3 +1,202 @@
+# 第二十九次会话总结 —— 五个新功能点（进行中，逐项 commit）
+
+## 一、毛玻璃透明度/模糊滑杆无实际效果（已修复）
+
+**用户报告的现象**："更换背景→模块毛玻璃"面板里，选中模块后拖动"所选
+模块不透明度/模糊"两根滑杆，面板数值确实在变，画布上模块的视觉效果
+没有跟着变。用户给的排查方向是怀疑"只写入了选中集合里的第一个/最后
+一个模块"。
+
+**排查过程**：先用真实拖拽 + `localStorage` 草稿读值 + `computed style`
+逐项核对，确认 3 个模块同时选中时，两根滑杆的每一次变化确实**实时、
+同步**写入了全部 3 个模块的 `surfaceOpacity`/`surfaceBlur`，DOM 上
+`--module-instance-opacity`/`--module-instance-blur` 内联变量也都正确
+更新——用户的原始假设（广播不到全部选中项）**不成立**，写入链路本身
+没有问题。
+
+**真实根因**：这两根滑杆的 `onChange`（`handleGlassEditorAppearanceChange`，
+`App.tsx`）只写 `surfaceOpacity`/`surfaceBlur`，从来不碰 `surfaceMode`。
+而 `index.css` 里只有 `.content-module.surface-glass` 会读这两个变量
+算 `background-color`/`backdrop-filter`；`.surface-transparent` 的规则
+是单纯的 `background: transparent`，完全不引用它们。选中的模块如果还
+没点过"应用毛玻璃"（默认就是 `transparent`），滑杆拖动把新值老老实实
+写进了 state 和 DOM，但 CSS 侧没人读这两个变量，画面自然纹丝不动——
+复现步骤是"选择模块 → 直接拖滑杆（没有先点'应用毛玻璃'）"，用这个顺序
+在浏览器里稳定复现，然后确认 3 个模块的 `surfaceMode` 字段全部是
+`undefined`（默认 transparent）。
+
+**修法**：`handleGlassEditorAppearanceChange` 调整时顺带把目标模块/
+标题栏的 `surfaceMode` 一并设成 `'glass'`，不再要求用户先点一次
+"应用毛玻璃"才能看到滑杆生效——拖动本身就该有即时反馈。单模块浮动
+编辑器（双击模块打开的那个"组件背景"面板）不受影响，它的滑杆本来就
+只在 `surfaceMode === 'glass'` 时才渲染，不会遇到这个问题。
+
+**验证**：清空草稿 → 选中 3 个模块 → 不点"应用毛玻璃"、直接拖动
+不透明度滑杆到 80% → 读取 `localStorage` 草稿 + 3 个模块的
+`computed style`，确认全部同步显示 `surfaceMode: "glass"`、
+`background-color` alpha 0.8、`backdrop-filter: blur(8px)`。
+`npm run build`/`npm run lint` 通过。
+
+---
+
+# 第二十八次会话总结 —— 设计系统改造：项目卡片毛玻璃 / 标题栏样式 / 胶囊流式布局 / 三种外观风格
+
+分四个独立子项，每个子项完成后单独提交了一次 commit（基线提交
+`dbf0367` 之后依次是 `d961b08` / `9cb4a71` / `d63ac1b` / `703d2d6`），
+方便回退到任意一步。这份小结是四个子项的合并说明；每个 commit message
+里也各自记录了对应子项的完整细节，这里侧重"以后要查数值/结构时来这
+一份就够"。
+
+## 一、项目卡片支持毛玻璃/透明（commit d961b08）
+
+"选择模块应用毛玻璃"批量流程此前显式排除 `contentKind === 'project'`。
+排查发现项目模块其实早就在走跟其它模块相同的"自由画布表面"渲染路径
+（`GridCanvasModule.tsx` 的 `isBareModule` 硬编码为 `true`），CSS 层面
+`.content-module.surface-glass/.surface-transparent` 也从不区分内容
+类型——真正拦住项目卡片的只是 App.tsx 里几处 UI 层判断，移除即可，
+不需要新建任何机制。
+
+## 二、区块标题栏支持毛玻璃/透明背景 + 自定义文字颜色（commit 9cb4a71）
+
+**数据结构**（`configSchema.ts` 的 `SectionHeaderLayout`，均可选、缺失
+按默认处理）：
+
+```ts
+interface SectionHeaderLayout {
+  id: string; label: string; x: number; y: number; w: number; h: number
+  surfaceMode?: 'transparent' | 'glass'   // 跟模块 surfaceMode 同一个类型
+  surfaceOpacity?: number                  // 0..1，缺失继承全局默认
+  surfaceBlur?: number                     // px，缺失继承全局默认
+  textColor?: string                       // 十六进制颜色；缺失跟随主题
+}
+```
+
+`SectionHeader.tsx` 根节点从裸 `div` 换成
+`content-module surface-${surfaceMode}`，接入跟模块相同的
+`isAppearanceSelectionMode/isAppearanceSelected/onAppearanceTargetToggle`
+三件套，标题栏和模块因此共用同一套"选择模块应用毛玻璃"目标选择流程
+（`glassTargetIds` 现在是模块 id 和标题栏 id 的并集，两套命名空间不
+重叠）。文字颜色是一个原生 `<input type="color">` + "↺ 跟随主题"
+按钮，直接放进已有的 +/✎ 按钮行。
+
+**没做的**：字号/字重可调。标题栏没有独立的浮动编辑器承载入口，做这个
+需要新增一套 UI 或者复用画布工具栏的接线，评估后成本明显高于文字颜色，
+这次跳过，等有人反馈真的需要再迭代。
+
+## 三、标签胶囊改自动流式布局，移除自由拖拽定位（commit d63ac1b）
+
+**替换的代码**：`InlineChipWidget.tsx` 里以下这套此前的实现整体删除：
+- 归一化坐标存储 `chipPositions: Record<index, {x,y}>` 及其读写
+  （`absolutePosition`/`defaultPositions` 换算函数）
+- 拖拽事件链路：`startChipDrag`/`moveChip`/`endChipDrag`、
+  `dragRef`/`suppressChipClickRef`
+- 对齐吸附：`alignmentGuides.computeSnap` 调用和辅助线渲染
+
+改用纯 `flex flex-wrap`（`stacked` 模式是 `flex flex-col`），不存储任何
+坐标，换行/换位完全交给浏览器布局引擎。**没删的**：`configSchema.ts`
+里 `chipPositions`/`chipOffsets` 两个字段的解析仍然保留，只是当前渲染
+完全不读取——单纯为了老配置文件里如果手改/历史导出时带着这两个 key，
+`normalizeItem` 不会因为"多出未知字段"报警；新导出的配置不会再写入它们。
+`alignmentGuides.ts` 本身没动，它还服务主画布文字/图片元素的拖拽吸附，
+跟胶囊是两条独立的线。
+
+## 四、三种外观风格预设（commit 703d2d6）
+
+新维度，跟深浅色主题完全独立，`<html data-style>` 三选一：不设置属性
+= `minimal`（简约风，默认），`tech`（科技风），`vibrant`（科技活力风）。
+存进 `profileData.stylePreset`，走跟 `moduleAppearance`/`background`
+完全相同的持久化路径，"导出配置"整体 `JSON.stringify(profileData)`
+自动带上。
+
+### 令牌数值表（`src/index.css`，以后要微调直接改这几行）
+
+| 令牌 | minimal（浅） | minimal（深） | tech（固定深） | vibrant（固定浅） |
+| --- | --- | --- | --- | --- |
+| `--bg-page` | `#f1f2f4` | `#0e1116` | `#08080a` | `#eaf4ff`（+渐变） |
+| `--bg-surface` | `#ffffff` | `#181b21` | `#101013` | `#ffffff` |
+| `--bg-elevated` | `#f3f4f6` | `#232830` | `#1a1a1f` | `#f3f8ff` |
+| `--text-primary` | `#1f2937` | `#e8eaed` | `#e6e6ea` | `#1e293b` |
+| `--border` | `#d5d8dd` | `#333a45` | `#232329` | `rgba(100,130,180,.28)` |
+| `--accent`（点缀反差色） | `#1d4ed8` | `#60a5fa` | `#00e6a0` | `#e11d48` |
+| `--accent-text` | `#ffffff` | `#0b1220` | `#06120d` | `#ffffff` |
+| `--accent-soft-bg` | `#eff6ff` | `#1c2b45` | `#103328` | `#ffe4e8` |
+| 卡片/弹层圆角 | Tailwind 默认（`rounded-lg` 等，未覆盖） | 同左 | `6px`（收紧） | `20px`（放大） |
+| 弹层投影 | Tailwind 默认 `shadow-xl` | 同左 | `0 0 0 1px border + 极浅黑投影` | `0 20px 48px 蓝调软投影` |
+| 标签胶囊 | 单色 `--accent-soft-bg` | 同左 | 单色 `--accent-soft-bg` | 5 色循环（见下） |
+
+vibrant 的标签胶囊 5 色循环（`chip-multi-0..4`，仅 `[data-style='vibrant']`
+下有定义）：`#ffe4e8`/`#9f1239`、`#fef3c7`/`#92400e`、`#d1fae5`/`#065f46`、
+`#dbeafe`/`#1e40af`、`#ede9fe`/`#5b21b6`（底色/文字色），实测对比度
+6.37~7.57:1，全部过 WCAG AA。
+
+### 对比度实测（WCAG 相对亮度公式，浏览器里跑的，不是估的）
+
+| | accent vs 页面底色 | accent-text 压在实心 accent 上 |
+| --- | --- | --- |
+| minimal | 5.98 | 6.70 |
+| tech | 12.22 | 11.66 |
+| vibrant | 2.42 | **4.70**（过程见下） |
+
+vibrant 最初选的珊瑚粉 `#fb7185` 配白字实测只有 2.69:1，不过 WCAG AA
+的 4.5:1，压深到玫红 `#e11d48`（同一色相家族，只是更饱和）后实测
+4.70:1，达标；这张表里的 vibrant 数字是压深之后的最终值。
+
+### 哪些是纯颜色换肤，哪些额外做了结构调整
+
+- **纯颜色换肤**：三套风格的全部文字色/边框色/状态色（danger/success/
+  warning）/画布工具色（选中框、辅助线）——只重定义 CSS 变量，组件代码
+  零改动，靠 `canvasTheme.ts` 已有的"从 `:root` 读取当前令牌值"机制
+  自动生效（这次唯一补的是让它的 `MutationObserver` 也监听 `data-style`
+  属性，不然切风格时画布里的内容色不会重新解析）。
+- **额外做了结构调整的**：
+  1. 卡片/弹层圆角和投影（tech 收紧、vibrant 放大）——`index.css` 里
+     针对 `.content-module.surface-glass`/`.overlay-panel`/
+     `.popover-panel` 三个稳定 class 名加了 `[data-style='...']` 
+     范围的覆盖规则，没有改任何组件的 className，靠"这几条是不带
+     `@layer` 的普通 CSS，优先级天然高于 Tailwind utilities"这条
+     已有约定（见 `.overlay-panel` 上方注释）实现覆盖，不需要跟
+     Tailwind 类选择器拼特异性。
+  2. vibrant 的浅蓝渐变背景——只给 `html[data-style='vibrant']` 单独加
+     了一条 `background-image` 规则，其它风格/默认状态的 `html` 规则
+     完全没动，没有破坏"页面底色只给 html 一层"那条硬性约束。
+  3. vibrant 的标签多色循环——`InlineChipWidget.tsx` 按下标挂
+     `chip-multi-${index % 5}` class，`chip-multi-N` 只在
+     `[data-style='vibrant']` 下有定义，其它风格该 class 空转，胶囊
+     照常显示 `bg-accent-soft` 单色，零分支判断。
+  4. `ThemeToggle.tsx` 新增 `lockedTheme` 只读态——tech/vibrant 固定
+     深浅色时把按钮从"可点击三态循环"换成"不可点的指示器"，防止用户
+     点出设计没覆盖过的颜色组合；这是这次投入最大的一处结构改动，
+     因为需要同时处理"锁定时跳过 effect、解锁时恢复用户偏好"两个
+     方向的状态同步。
+
+### 评估后放弃的两项
+
+1. **姓名/标题渐变文字效果**（vibrant 风格建议项）——姓名是 Konva
+   canvas 文字，CSS 的 `background-clip: text` 管不到 canvas 位图，
+   要做就得新增一个"标记哪个画布元素是名字"的机制 + 每种风格一套
+   Konva `fillLinearGradientColorStops` 渲染分支，一次性投入换一个
+   次要视觉细节，性价比低，跳过。
+2. **区块标题栏字号/字重可调**——第二部分已经决定跳过，这里不重复。
+
+## 验证
+
+- 每个子项完成后独立跑过 `npm run build`/`npm run lint`，全部通过；
+  这份小结写完之后又跑了一次全量 `npm run build` 确认四个子项叠加后
+  仍然干净。
+- 项目卡片和标题栏的毛玻璃/透明切换：浏览器里进入"选择模块"模式实测
+  两者都能被选中、批量应用后 computed style 确认 `background-color`
+  带正确 alpha、`backdrop-filter` 生效，深浅两套主题下都核对过。
+- 标签胶囊自动换行：注入 10 个长短不一（2~30+ 字符）的标签，读取渲染
+  出的 DOM 矩形确认零重叠、`containerScrollWidth === containerClientWidth`
+  （零横向溢出）、纵向超出时容器自己出滚动条；新增/重命名/删除三种
+  编辑操作逐一验证生效。
+- 三种风格逐一在编辑模式和访客模式切换（同一个入口两种模式都可见），
+  截图确认视觉效果符合各自的参考风格；对比度数值见上表；风格写入本机
+  草稿 → 刷新页面 → `data-style`/`data-theme` 正确还原的完整闭环也
+  验证过；"导出配置"的序列化路径确认没有字段白名单会漏掉 `stylePreset`。
+
+---
+
 # 第二十七次会话总结 —— 裁切弹窗点哪都被关闭
 
 ## 完成内容
