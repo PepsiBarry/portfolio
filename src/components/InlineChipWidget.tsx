@@ -124,7 +124,10 @@ export default function InlineChipWidget({
         {chips.map((chip, index) => (
           <span
             key={index}
-            className={`inline-flex max-w-full flex-none select-none items-center gap-1 rounded-full bg-accent-soft text-[12px] text-ink ${stacked ? 'w-fit px-3 py-1.5' : 'px-2.5 py-1'}`}
+            // chip-multi-N 只在"科技活力风"下有定义（index.css），循环 5 个
+            // 色相——"标签胶囊允许多色"是那个风格特有的调性，其它风格下这个
+            // class 不产生任何效果，胶囊照常显示基础的 bg-accent-soft 单色。
+            className={`chip-multi-${index % 5} inline-flex max-w-full flex-none select-none items-center gap-1 rounded-full bg-accent-soft text-[12px] text-ink ${stacked ? 'w-fit px-3 py-1.5' : 'px-2.5 py-1'}`}
           >
             {editingIndex === index ? (
               <input

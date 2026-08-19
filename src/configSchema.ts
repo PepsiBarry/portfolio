@@ -27,6 +27,7 @@ import type {
   ProfileBackground,
   ProfileSeed,
 } from './types'
+import { isStylePreset } from './stylePreset'
 
 /** 当前配置结构版本。改动 layout.json 的结构时 +1，并在 migrateLayout 里补迁移逻辑 */
 export const CONFIG_VERSION = 5
@@ -452,6 +453,7 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
     icpLicense: str(raw.icpLicense),
     policeLicense: str(raw.policeLicense),
     moduleAppearance: normalizeAppearance(raw.moduleAppearance),
+    stylePreset: isStylePreset(raw.stylePreset) ? raw.stylePreset : undefined,
     // 收藏跟着配置导入；逐项校验在 unsplashFavorites.ts 里做（跳过坏的那条，
     // 不让整份收藏作废），这里只负责把字段透过来
     unsplashFavorites: Array.isArray(raw.unsplashFavorites) ? (raw.unsplashFavorites as ProfileSeed['unsplashFavorites']) : undefined,

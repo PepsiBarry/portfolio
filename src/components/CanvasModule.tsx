@@ -277,7 +277,12 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         rotation: 0,
         content: detail.label,
         fontSize: 13,
-        backgroundColor: 'chip-neutral',
+        // 详情入口是模块里最主要的行动点，第二十八轮"简约风"审查发现它原来
+        // 用的是 chip-neutral（--bg-elevated，卡片同一套中性灰阶），跟卡片
+        // 本身的底色几乎融为一体，不符合"关键行动点必须用有区分度的强调色"
+        // 这条三种风格通用的硬性规则。chip-soft（--accent-soft-bg，强调色的
+        // 浅色调）在保持默认文字色仍然可读的前提下给出明确的色彩区分。
+        backgroundColor: 'chip-soft',
         cornerRadius: 8,
         linkHref: detail.href,
         zIndex: previous.length ? Math.max(...previous.map((element) => element.zIndex)) + 1 : 1,

@@ -7,6 +7,8 @@
  * 用来在首次创建时生成不同的默认画布元素（见 src/templates.ts）。
  */
 
+import type { StylePreset } from './stylePreset'
+
 export type ElementType = 'text' | 'image'
 
 /** 单个画布元素（文字框或图片框）。与 config/*.json 里保存的 canvasElements 结构一致。 */
@@ -258,6 +260,9 @@ export interface ProfileSeed {
   policeLicense?: string
   /** 模块卡片的透明度/毛玻璃设置。可选，缺失时用 DEFAULT_MODULE_APPEARANCE */
   moduleAppearance?: ModuleAppearance
+  /** 外观风格预设（简约/科技/科技活力），跟深浅色主题是独立维度，
+   *  见 src/stylePreset.ts。缺失时按 'minimal'（默认简约风）处理。 */
+  stylePreset?: StylePreset
   /**
    * 收藏的 Unsplash 壁纸。主存储是 localStorage（换背景是本机偏好，不该每次
    * 都走"导出→替换文件→commit"那条重链路），这里再存一份是为了跟着配置

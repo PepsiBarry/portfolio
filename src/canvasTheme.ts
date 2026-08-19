@@ -131,7 +131,11 @@ export function useCanvasColors(): CanvasColors {
 
   useEffect(() => {
     const observer = new MutationObserver(() => setColors(readCanvasColors()))
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    // data-style 也要盯：外观风格（第二十八轮）覆盖的是跟 data-theme 同一批
+    // CSS 令牌（--accent/--bg-elevated/--accent-soft-bg 等），画布颜色必须
+    // 在切换风格时同步重新解析，否则切了风格但画布里的"查看详情"胶囊、
+    // 学位图表柱子这些内容色会停留在上一个风格的颜色上。
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-style'] })
     // 挂载时再读一次：内联防闪烁脚本可能在这个组件第一次算初始值之后才跑完
     setColors(readCanvasColors())
     return () => observer.disconnect()

@@ -10,6 +10,8 @@ import VideoBackground from './components/VideoBackground'
 import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
 import ThemeToggle from './components/ThemeToggle'
+import StylePresetToggle from './components/StylePresetToggle'
+import { forcedThemeForStyle } from './stylePreset'
 import ShortcutHelp from './components/ShortcutHelp'
 import BeianFooter from './components/BeianFooter'
 import ModalShell from './components/ModalShell'
@@ -600,6 +602,10 @@ function App() {
   const [downloadConfigOnExit, setDownloadConfigOnExit] = useState(false)
   /** 模块卡片透明度/毛玻璃（全局外观设置，存进 profile.json 跟着导出） */
   const moduleAppearance = profileData.moduleAppearance ?? DEFAULT_MODULE_APPEARANCE
+  /** 外观风格预设，跟深浅色主题是独立维度（第二十八轮，见 src/stylePreset.ts）。 */
+  const stylePreset = profileData.stylePreset ?? 'minimal'
+  const handleStylePresetChange = (style: typeof stylePreset) =>
+    setProfileData((previous) => ({ ...previous, stylePreset: style }))
   // "选择模块应用毛玻璃"的目标是模块和标题栏的并集（第二十八轮起）：两类
   // id 命名空间不重叠（moduleId 形如 "project-1"，标题栏 id 形如
   // "section-project"），共用同一个 Set 不会互相踩踏。这里只取"第一个
@@ -1433,7 +1439,8 @@ function App() {
         {/* 齿轮是一个正常链接，刻意不走 History API：点击必须向 `/edit` 发出
             页面请求，让 Nginx Basic Auth 在服务器层执行校验。 */}
         <div className="flex flex-none flex-wrap items-center gap-2">
-          <ThemeToggle />
+          <StylePresetToggle value={stylePreset} onChange={handleStylePresetChange} />
+          <ThemeToggle lockedTheme={forcedThemeForStyle(stylePreset)} />
           {!isEditMode && (
             <a
               href={href('/edit')}

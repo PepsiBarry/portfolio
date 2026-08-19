@@ -121,6 +121,164 @@
   --canvas-snap-guide: #f87171;
 }
 
+/*
+ * ===== 外观风格预设（第二十八轮）=====
+ *
+ * 跟深浅色主题是完全独立的第二个维度，见 src/stylePreset.ts 顶部注释：
+ * 三选一，通过 `<html data-style>` 切换，`data-theme` 继续并存
+ * （tech 固定写死 'dark'、vibrant 固定写死 'light'，minimal 时不设置
+ * `data-style` 属性，交给上面两块已有的 `:root` / `:root[data-theme='dark']`
+ * 处理——这也是"简约风 = 改造前的既有视觉"这句话在代码里的体现，没有
+ * 新增任何 minimal 专属规则）。
+ *
+ * 两块都是"整套令牌一次性接管"，不是零散调几个变量：background/surface/
+ * text/accent/点缀反差色/border/shadow 全部重新定义，一次覆盖到底，
+ * 组件那边不用关心风格是哪个，照常读 `var(--accent)` 这些既有令牌名。
+ *
+ * ⚠️ 这两块必须写在 `:root[data-theme='dark']` 后面（源码顺序），
+ * 不是靠特异性——同样是 `:root[属性]` 单一属性选择器，特异性完全相同，
+ * CSS 里"后写的赢"这条规则在这里生效。挪到前面会被上面的 dark 主题块
+ * 盖掉，尤其是 `data-style='tech'` 场景下 `data-theme` 也是 'dark'，两块
+ * 规则同时命中同一个元素。
+ */
+
+/*
+ * ---- 科技风（tech）----
+ * 参考 TRAE 官网截图的调性：近黑背景、荧光薄荷绿点缀、细线边框代替厚重
+ * 投影、几何感强的排版。固定深色调，不提供浅色变体——见 stylePreset.ts
+ * 里 forcedThemeForStyle() 上方的注释，这里不重复。
+ */
+:root[data-style='tech'] {
+  color-scheme: dark;
+
+  --bg-page: #08080a;
+  --bg-surface: #101013;
+  --bg-elevated: #1a1a1f;
+
+  --text-primary: #e6e6ea;
+  --text-secondary: #8d8d97;
+  --text-disabled: #4f4f58;
+
+  --border: #232329;
+  --border-strong: #38383f;
+
+  /* 点缀反差色：荧光薄荷绿，只用在按钮/关键数字/active 态，不铺大面积 */
+  --accent: #00e6a0;
+  --accent-text: #06120d;
+  --accent-soft-bg: #103328;
+
+  --shadow: rgba(0, 0, 0, 0.7);
+  --overlay-scrim: rgba(0, 0, 0, 0.8);
+
+  --danger: #ff8080;
+  --danger-bg: #2a1414;
+  --danger-solid: #e5484d;
+  --success: #4ade80;
+  --success-bg: #12261a;
+  --success-solid: #16a34a;
+  --warning: #fbbf24;
+  --warning-bg: #2a2210;
+  --warning-solid: #d97706;
+  --on-solid: #06120d;
+
+  --canvas-marquee-fill: rgba(0, 230, 160, 0.16);
+  --canvas-placeholder-fill: #163a2f;
+  --canvas-spacing-guide: #fbbf24;
+  --canvas-snap-guide: #ff8080;
+}
+
+/* 细线边框代替厚重投影：弹层/毛玻璃卡片改成小圆角 + 1px 边框描边，
+   阴影压到很浅只做"离开页面平面"的最小提示，不铺大面积黑色投影。 */
+:root[data-style='tech'] .overlay-panel,
+:root[data-style='tech'] .popover-panel {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border), 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+:root[data-style='tech'] .content-module.surface-glass {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/*
+ * ---- 科技活力风（vibrant）----
+ * 参考截图：浅蓝天空渐变背景、白色半透明毛玻璃卡片、彩色标签胶囊、
+ * 暖色点缀按钮。固定浅色调，不提供深色变体——理由同上。
+ */
+:root[data-style='vibrant'] {
+  color-scheme: light;
+
+  --bg-page: #eaf4ff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f3f8ff;
+
+  --text-primary: #1e293b;
+  --text-secondary: #5b6b84;
+  --text-disabled: #a3b1c6;
+
+  --border: rgba(100, 130, 180, 0.28);
+  --border-strong: rgba(80, 110, 160, 0.45);
+
+  /* 点缀反差色：珊瑚玫红，用在主按钮上跟整体冷色调背景形成暖冷反差。
+     实测过更浅的珊瑚粉（#fb7185）配白字只有 2.69:1，不达 WCAG AA 的
+     4.5:1，压深到这个色阶（4.70:1）——同一个色相家族，只是更饱和，
+     视觉上仍然读作"珊瑚/玫红"而不是变成完全不同的颜色。 */
+  --accent: #e11d48;
+  --accent-text: #ffffff;
+  --accent-soft-bg: #ffe4e8;
+
+  --shadow: rgba(56, 120, 200, 0.18);
+  --overlay-scrim: rgba(30, 58, 95, 0.45);
+
+  --danger: #dc2626;
+  --danger-bg: #fee2e2;
+  --danger-solid: #ef4444;
+  --success: #059669;
+  --success-bg: #d1fae5;
+  --success-solid: #10b981;
+  --warning: #b45309;
+  --warning-bg: #fef3c7;
+  --warning-solid: #f59e0b;
+  --on-solid: #ffffff;
+
+  --canvas-marquee-fill: rgba(251, 113, 133, 0.14);
+  --canvas-placeholder-fill: #bfe0ff;
+  --canvas-spacing-guide: #f59e0b;
+  --canvas-snap-guide: #dc2626;
+}
+
+/* 浅蓝渐变背景：只加在这个风格上，不动 html 规则本身（其它风格/默认状态
+   继续是纯色 --bg-page，见上面"页面底色只给 html"那条硬性约束）。渐变图层
+   叠在 background-color 之上，同一个属性组，不会破坏"只有一层背景"的
+   既有结构。 */
+html[data-style='vibrant'] {
+  background-image: linear-gradient(180deg, #cfe8ff 0%, #eaf4ff 55%, #ffffff 100%);
+  background-attachment: fixed;
+}
+
+/* 白色半透明毛玻璃卡片：更大的圆角、柔和的蓝色调投影，跟简约风的直角阴影
+   是两种完全不同的质感语言。 */
+:root[data-style='vibrant'] .overlay-panel,
+:root[data-style='vibrant'] .popover-panel,
+:root[data-style='vibrant'] .content-module.surface-glass {
+  border-radius: 20px;
+}
+:root[data-style='vibrant'] .overlay-panel {
+  box-shadow: 0 20px 48px var(--shadow);
+}
+
+/*
+ * 标签胶囊多色（第二十八轮，仅 vibrant 风格生效）："标签胶囊允许多色，
+ * 不要求单一强调色"。InlineChipWidget 按下标 `index % 5` 循环挂
+ * `chip-multi-N` class；这几条规则只在 `[data-style='vibrant']` 下定义，
+ * 其它风格里这个 class 未定义、不产生任何效果，胶囊回落到基础的
+ * `bg-accent-soft`（简约风/科技风都只用强调色一种色相，不需要额外分支）。
+ */
+:root[data-style='vibrant'] .chip-multi-0 { background-color: #ffe4e8; color: #9f1239; }
+:root[data-style='vibrant'] .chip-multi-1 { background-color: #fef3c7; color: #92400e; }
+:root[data-style='vibrant'] .chip-multi-2 { background-color: #d1fae5; color: #065f46; }
+:root[data-style='vibrant'] .chip-multi-3 { background-color: #dbeafe; color: #1e40af; }
+:root[data-style='vibrant'] .chip-multi-4 { background-color: #ede9fe; color: #5b21b6; }
+
 @theme inline {
   --color-page: var(--bg-page);
   --color-surface: var(--bg-surface);
