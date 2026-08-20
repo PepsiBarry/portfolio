@@ -58,6 +58,51 @@ const ARROW_DELTAS: Record<string, [number, number]> = {
 const PASTE_OFFSET = 10
 
 /**
+ * 详情入口只在模块首次装载时补进画布一次。
+ *
+ * 它随后就是一个普通的 CanvasElement：用户可以移动、改字，也可以删除。
+ * 不能用 effect 在每次父级数据同步后检查“缺失就补回”，否则删除动作刚通过
+ * onSave 上报，父组件一重渲染就会把它重新生成，表现成“删完又出现”。
+ *
+ * 已知限制（评估过，暂不修）：`detail` 由 App.tsx 的 detailFor() 算出，教育
+ * 经历模块的 detail 取决于 profileData.degree 是否存在。这个 prop 只在
+ * useReducer 惰性初始化时读一次；如果站主在同一次编辑会话里（不刷新页面）
+ * 先打开教育模块（此时 degree 还没配，detail 为 null），再回个人信息模块
+ * 补上学位数据，教育模块的 detail 会从 null 变成非 null，但入口不会补
+ * 进画布——因为教育模块没有重新挂载，reducer 不会重新跑初始化。要闭环
+ * 需要把“detail 从 null 变为非 null”这个转变本身作为触发条件（而不是
+ * “元素当前缺失”），跟这份初始化函数的职责不同，值得单独做但目前没做。
+ * 影响范围只有教育模块这一种：项目/实习模块的 detail 由 refId 静态决定，
+ * 运行时不会变化，不受这条限制影响；只需要刷新一次页面即可看到入口。
+ */
+function withInitialDetailLink(
+  elements: CanvasElement[],
+  moduleId: string,
+  detail: { href: string; label: string } | null,
+  stageSize: { width: number; height: number },
+): CanvasElement[] {
+  if (!detail) return elements
+  const detailId = `${moduleId}:detail-link`
+  if (elements.some((element) => element.id === detailId)) return elements
+
+  return [...elements, {
+    id: detailId,
+    type: 'text',
+    x: Math.max(14, stageSize.width - 172),
+    y: Math.max(14, stageSize.height - 34),
+    width: 158,
+    height: 24,
+    rotation: 0,
+    content: detail.label,
+    fontSize: 13,
+    backgroundColor: 'chip-cta',
+    cornerRadius: 8,
+    linkHref: detail.href,
+    zIndex: elements.length ? Math.max(...elements.map((element) => element.zIndex)) + 1 : 1,
+  }]
+}
+
+/**
  * 跨模块共享的剪贴板（第十轮）。
  *
  * 有意做成模块级变量而不是每个 CanvasModule 各自一份 ref——"在项目 A 里
@@ -162,6 +207,10 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   useEffect(() => {
     stageRef.current?.draw()
   }, [colors])
+
+  // 设计尺寸参与 reducer 的首次初始化：详情入口从第一帧起就是普通画布元素，
+  // 无需在挂载后再通过 effect 强行补入。
+  const baseStageSize = getDesignSize(contentKind, templateId)
   // 画布内容走带历史栈的 reducer（见 src/elementsHistory.ts），支持撤销/重做。
   // 对组件其余部分来说，`elements` 和下面这个 setElements 的用法跟原来的
   // useState 完全一样，只是多了一个可选的 coalesceKey 参数用来控制"连续的
@@ -169,7 +218,12 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   const [history, dispatch] = useReducer(
     elementsReducer,
     undefined,
-    () => createElementsState(loadInitialElements(moduleId, contentKind, seed, templateId)),
+    () => createElementsState(withInitialDetailLink(
+      loadInitialElements(moduleId, contentKind, seed, templateId),
+      moduleId,
+      detail,
+      baseStageSize,
+    )),
   )
   const elements = history.present
 
@@ -259,46 +313,6 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // 坐标系、只是显示时被整体缩小"——后者会让小组件在默认的窄网格宽度下
   // 缩得太小，字看不清。contentKind/templateId 在一个模块实例的生命周期
   // 内不会变，这里不需要用 useMemo。
-  const baseStageSize = getDesignSize(contentKind, templateId)
-
-  // 详情链接使用普通 text 元素，因此拥有与任何标题/正文相同的选择、拖动、
-  // 缩放能力；唯一新增语义是访客模式点击会进入对应详情页。
-  useEffect(() => {
-    if (!detail) return
-    const detailId = `${moduleId}:detail-link`
-    setElements((previous) => {
-      const existing = previous.find((element) => element.id === detailId)
-      if (existing) {
-        return existing.content === detail.label && existing.linkHref === detail.href
-          ? previous
-          : previous.map((element) => element.id === detailId ? { ...element, content: detail.label, linkHref: detail.href } : element)
-      }
-      return [...previous, {
-        id: detailId,
-        type: 'text',
-        x: Math.max(14, baseStageSize.width - 172),
-        y: Math.max(14, baseStageSize.height - 34),
-        width: 158,
-        height: 24,
-        rotation: 0,
-        content: detail.label,
-        fontSize: 13,
-        // 详情入口是模块里最主要的行动点，第二十八轮"简约风"审查发现它原来
-        // 用的是 chip-neutral（--bg-elevated，卡片同一套中性灰阶），跟卡片
-        // 本身的底色几乎融为一体，不符合"关键行动点必须用有区分度的强调色"
-        // 这条三种风格通用的硬性规则，改成了 chip-soft。第二十九轮"按钮统一
-        // 配色"进一步把它拆成独立的 chip-cta 关键字（--cta-bg 令牌，默认值
-        // 等于 chip-soft 用的 --accent-soft-bg，但用户可以在"更换背景"面板
-        // 单独覆盖，不会连带影响其它用 chip-soft 的装饰性标签）——全站所有
-        // "查看详情"入口共用同一个可调色的令牌，不是逐个按钮单独配色。
-        backgroundColor: 'chip-cta',
-        cornerRadius: 8,
-        linkHref: detail.href,
-        zIndex: previous.length ? Math.max(...previous.map((element) => element.zIndex)) + 1 : 1,
-      }]
-    })
-  }, [detail, moduleId, baseStageSize.height, baseStageSize.width, setElements])
-
   // 真正随容器变化的只有"整体显示缩放比例"：用 ResizeObserver 量外层容器
   // 的实际宽度，换算成 scale 之后通过 CSS transform 整体缩放画布内容
   // （不改变任何元素坐标）。不管 CanvasModule 是独立使用还是被塞进

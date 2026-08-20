@@ -54,9 +54,13 @@ export function loadFromLocalStorage(moduleId: string): CanvasElement[] | null {
 
 /**
  * 决定初始画布元素来自哪里，优先级从高到低：
- *   1. 当前浏览器 localStorage 里该模块的本地编辑记录（访客本地体验，不影响仓库）
- *   2. seed.canvasElements（config/*.json 里已保存的内容，若非 null）
+ *   1. seed.canvasElements（App 当前草稿或 config 中已保存的内容，若非 null）
+ *   2. 当前浏览器旧版按模块保存的 localStorage 缓存（只作迁移兜底）
  *   3. 按 contentKind 生成的官方模板（该内容第一次出现、从未被保存过）
+ *
+ * seed 必须排在旧缓存之前：现在所有编辑都会实时回写 App，页面顶部“保存并
+ * 退出”再持久化整份草稿；若让历史 `canvas-module:*` 缓存优先，已删除元素会
+ * 在刷新或组件重挂载后被旧快照复活。
  */
 export function loadInitialElements(
   moduleId: string,
@@ -64,9 +68,9 @@ export function loadInitialElements(
   seed: ContentSeed,
   templateId?: string,
 ): CanvasElement[] {
+  if (seed.canvasElements !== null) return seed.canvasElements
   const stored = loadFromLocalStorage(moduleId)
   if (stored) return stored
-  if (seed.canvasElements) return seed.canvasElements
   return buildTemplate(contentKind, seed, templateId)
 }
 
