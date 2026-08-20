@@ -289,7 +289,7 @@ export default function BackgroundPicker({
         <p className="text-[11px] leading-relaxed text-ink-muted">
           {selectedModuleCount > 0
             ? `滑块会统一写入当前选中的 ${selectedModuleCount} 个模块，并自动开启毛玻璃、实时生效。`
-            : '未选择模块时，这两个值是以后应用毛玻璃时使用的默认值。'}
+            : '未选择模块时，这两个值只会实时影响已经是毛玻璃模式的模块；对仍是"透明"模式的模块拖动滑杆不会有任何变化——先点上面的"选择模块"选中目标再调，才能立刻看到效果。'}
           当前主题下最低只能调到 {Math.round(opacityFloor * 100)}%，文字和边框始终不透明。
         </p>
         {/* 玻璃变色：只在选中目标已经是玻璃模式时可用——改一块不透明背景的

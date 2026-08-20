@@ -37,6 +37,74 @@
 `background-color` alpha 0.8、`backdrop-filter: blur(8px)`。
 `npm run build`/`npm run lint` 通过。
 
+### 复查追记：用户实测"模糊"滑杆仍无效果，按 4 个方向重新排查
+
+用户反馈上面这次验证只拖了不透明度滑杆——读到的 `blur(8px)` 其实是
+CSS 兜底默认值，不是"拖动后变化了"的证据，模糊这条链路实际没被真正
+验证过；用户自己动手测，模糊滑杆确实没有效果。按用户给的 4 个方向
+逐条重新排查：
+
+1. **`onChange` 写 `--module-instance-blur` 是否带 `px` 单位**——查
+   `GridCanvasModule.tsx`/`SectionHeader.tsx`，`` `${surfaceBlur}px` ``
+   模板字符串正确带单位，不是这里。
+2. **`index.css` 里 `backdrop-filter` 是否真的引用了变量而不是硬编码
+   `8px`**——`.content-module.surface-glass` 那条规则确实是
+   `blur(var(--module-instance-blur, var(--module-blur, 8px)))`，不是
+   硬编码，不是这里。
+3. **`:root[data-module-translucent]` 全局开关和两处 `@supports` 降级
+   分支会不会把新的 per-module glass 模式关掉**——通读这几条规则，全部
+   只影响已经确认没人再引用的旧 `.module-card`/`.module-card-header`
+   class（唯一沾边的例外只加 `text-shadow`，不碰 `backdrop-filter`），
+   不是这里。
+4. **模块到页面背景之间有没有不透明祖先或建立新合成层的
+   `filter`/`transform`/`will-change`**——读 `App.tsx` 网格渲染部分，
+   `react-grid-layout` 的 `transform` 落在 `<ResponsiveGridLayout>` 直接
+   子节点（`<div key={mod.moduleId}>`）上，`GridCanvasModule` 自己的根
+   `div`（真正带 `backdrop-filter` 的那个）是它的子节点，不是同一个
+   元素，两者中间也没有额外的不透明包裹层；背景本身直接画在最外层那个
+   `<div style={backgroundStyle(...)}>` 上，中间没有其它会建立新
+   backdrop root 的祖先，不是这里。
+
+四个方向逐一排除后，改用真实浏览器动手验证而不是继续读代码：把
+`config/profile.json` 的 `background` 临时改成一张浅色高细节实景照片
+（`type: "image"`，测试完已还原成 `theme`），选中一个项目卡片、点"应用
+毛玻璃"，直接拖动面板上的原生 `<input type="range">`（用
+`HTMLInputElement.prototype` 的原生 setter 写 value 再派发 `input`
+事件，模拟真实拖拽）：
+
+- **模糊 5px → 14px**，两次读 `getComputedStyle(module).backdropFilter`
+  分别是 `"blur(5px)"` 和 `"blur(14px)"`，确认不是同一个兜底值，链路
+  本身是通的。
+- **模糊 0 → 20**，同一视口（1280×900，`document.body.style.zoom` 固定
+  为 2.5 放大截图、前后一致）下分别截图对比：0px 时卡片内能清楚看到
+  照片里一艘船的航迹和海岸线细节；20px 时同一块区域变成一片没有任何
+  可辨细节的平滑渐变色——**视觉效果确认存在，不是"数值变了画面没变"**。
+
+**结论：`.content-module.surface-glass` 这条路径本身没有 bug**，从
+JS 状态写入、内联 CSS 变量、`backdrop-filter` 声明到实际渲染像素，四层
+全部验证一致。真正会让用户"感觉滑杆没用"的是另一种场景，跟上面 4 个
+方向都无关：面板里这两根滑杆在**未选择任何模块**（`已选择 0 个模块`）
+时写的是全站默认值 `moduleAppearance`，这个默认值**只会实时影响已经
+处于 `glass` 模式的模块**，对仍是默认 `transparent` 模式的模块完全不
+生效——这是有意为之的设计（提示文案写的是"作为所有未单独设置的毛
+玻璃模块默认值"），不是本次要修的写入链路 bug，但仓库默认配置里没有
+任何模块预置成 `glass`，所以"打开面板、不选模块直接拖两根滑杆"这条最
+容易想到的操作路径下，用户会看到两根滑杆**都**没有任何视觉反馈，跟
+"模糊滑杆无效"的报告现象吻合。
+
+**这次的改动**：不是重新改写入链路（上面已证明它没坏），而是把
+`BackgroundPicker.tsx` 里"未选择模块"状态下的说明文字改清楚——原文案
+"未选择模块时，这两个值是以后应用毛玻璃时使用的默认值"容易被理解成
+"纯粹是给以后存的值、现在肯定看不到效果"，改成明确说清楚两件事：这个
+默认值**会**实时影响已经是玻璃模式的模块；对仍是透明模式的模块**不会**
+有任何变化，要立刻看到反馈得先选中目标模块再调。
+
+**验证**：浏览器里打开面板、确认新文案正确渲染
+（`已选择 0 个模块` 状态下显示新说明文字）。`npm run build`/
+`npm run lint` 均通过，`git diff` 确认改动只有 `BackgroundPicker.tsx`
+一行说明文字，`config/profile.json` 测试用的背景改动已还原，没有
+残留。**未认定为最终版本**，等用户肉眼确认。
+
 ## 二、调色能力扩容，整合进"更换背景"面板（已完成）
 
 **新数据字段**：`LayoutModuleConfig`/`SectionHeaderLayout` 都新增
