@@ -16,6 +16,11 @@ import {
 } from '../canvasModuleUtils'
 import { snapTransformBox } from './canvasElementHooks'
 import { useCanvasColors } from '../canvasTheme'
+import {
+  syncModuleImageSizes,
+  clearModuleImageSizes,
+  findCloseImageSize,
+} from '../imageSizeRegistry'
 import { createElementId } from '../utils/uuid'
 import { elementsReducer, createElementsState, canUndo, canRedo } from '../elementsHistory'
 import EditableText from './EditableText'
@@ -27,6 +32,7 @@ import TravelRouteWidget from './TravelRouteWidget'
 import CalendarWidget from './CalendarWidget'
 import ClockWidget from './ClockWidget'
 import InlineChipWidget from './InlineChipWidget'
+import ImageSizeHintOverlay from './ImageSizeHintOverlay'
 import {
   PLACEHOLDER_IMAGE_CONTENT,
   type CanvasElement,
@@ -307,6 +313,28 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   // 宽/高任一方向扩展时都把可编辑坐标系扩到外框边缘。缩小仍按设计画布
   // 等比缩放，防止内容被压扁或裁掉；放大后新增的区域是真实可放文字/图片的
   // 画布，不是只有蓝框变大的占位空白。
+  /**
+   * 跨模块图片尺寸参考线（第二十九轮）：把这个模块当前的图片元素尺寸
+   * 登记进 src/imageSizeRegistry.ts，供其它模块在 resize 图片时比较。
+   * 登记的是**屏幕尺寸**（乘了 scale）不是设计坐标——不同内容类型/模板
+   * 的设计画布大小本来就不统一（见 templates.ts 的 getDesignSize），
+   * 用户想要的是"看着一样大"，只有换算到屏幕像素之后比较才是同一个
+   * 度量单位。这个 effect 只负责数据同步，不涉及任何拖拽/缩放交互逻辑，
+   * 卸载时清空自己名下的登记，避免残留幽灵数据被其它模块拿去比较。
+   */
+  const moduleDisplayLabel = contentKind === 'profile' ? '个人信息' : (seed as ContentItemSeed).title
+  useEffect(() => {
+    syncModuleImageSizes(
+      moduleId,
+      elements
+        .filter((el) => el.type === 'image')
+        .map((el) => ({ elementId: el.id, moduleLabel: moduleDisplayLabel, width: el.width * scale, height: el.height * scale })),
+    )
+  }, [elements, moduleId, moduleDisplayLabel, scale])
+  useEffect(() => {
+    return () => clearModuleImageSizes(moduleId)
+  }, [moduleId])
+
   const stageSize = {
     width: Math.max(baseStageSize.width, frameSize.width / scale),
     height: Math.max(baseStageSize.height, fillHeight ? frameSize.height / scale : baseStageSize.height),
@@ -800,6 +828,54 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
   }
 
   /**
+   * 跨模块图片尺寸参考线（第二十九轮）：只在"单选一张图片并且正在用
+   * Transformer 的手柄缩放"时命中。
+   *
+   * ⚠️ 特意**不**改 boundBoxFunc、也**不**改上面共用 `<Transformer>` 已有的
+   * `onTransform` 属性——那两处是全部元素（文字/图片/多选）resize 都要
+   * 经过的核心路径，改动风险面大。Konva 的节点对同一个事件支持挂多个
+   * 独立监听器，这里改用 `transformerRef.current.on('transform', ...)`
+   * 原生 API 另外挂一个监听器，跟 JSX 那个 `onTransform` 属性互不干扰、
+   * 互不知道对方存在——这个 effect 从头到尾不读也不写 boundBoxFunc/
+   * 已有 onTransform 的任何一行代码，只是从旁边"偷听"同一个事件。
+   *
+   * 'transform'/'transformend' 是 Konva Transformer 专属事件，只在用户
+   * 拖拽变换手柄时触发，跟平移（dragmove/dragend，完全独立的另一套事件）
+   * 天然不会混——这就是"只在 resize、不影响 move"这条限制不需要额外
+   * 判断就自动成立的原因。
+   */
+  const [imageSizeHint, setImageSizeHint] = useState<{
+    targetModuleId: string
+    targetLabel: string
+    width: number
+    height: number
+  } | null>(null)
+  useEffect(() => {
+    const tr = transformerRef.current
+    if (!tr || !isEditMode || !isActiveEditor) return
+    const handleTransform = () => {
+      if (isMultiSelect || selectedElement?.type !== 'image') return
+      const node = tr.nodes()[0]
+      if (!node) { setImageSizeHint(null); return }
+      // Konva 缩放过程中先拉伸 scaleX/scaleY，真正的 width/height 折算发生在
+      // onTransformEnd（见 canvasElementHooks.ts 的 useDragTransformHandlers）
+      // ——这里只是读取当前值做比较，不写回，不会跟那条已有逻辑打架。
+      const widthPx = node.width() * node.scaleX() * scale
+      const heightPx = node.height() * node.scaleY() * scale
+      const match = findCloseImageSize(moduleId, widthPx, heightPx)
+      setImageSizeHint(match ? { targetModuleId: match.moduleId, targetLabel: match.moduleLabel, width: match.width, height: match.height } : null)
+    }
+    const handleTransformEnd = () => setImageSizeHint(null)
+    tr.on('transform', handleTransform)
+    tr.on('transformend', handleTransformEnd)
+    return () => {
+      tr.off('transform', handleTransform)
+      tr.off('transformend', handleTransformEnd)
+      setImageSizeHint(null)
+    }
+  }, [isEditMode, isActiveEditor, isMultiSelect, selectedElement?.id, selectedElement?.type, moduleId, scale])
+
+  /**
    * 框选：在画布空白处按下并拖动，拉出一个矩形，松手时把跟这个矩形有交集的
    * 元素全部选中。marquee 为 null 表示当前没在框选。
    * 起点用 Stage 内部坐标（getPointerPosition 已经是相对 Stage 的坐标，且
@@ -1178,6 +1254,15 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             <Suspense fallback={null}>
               <ImageCropModal file={cropTarget.file} onCancel={handleCropCancel} onConfirm={handleCropConfirm} />
             </Suspense>
+          )}
+          {imageSizeHint && (
+            <ImageSizeHintOverlay
+              sourceModuleId={moduleId}
+              targetModuleId={imageSizeHint.targetModuleId}
+              targetLabel={imageSizeHint.targetLabel}
+              width={imageSizeHint.width}
+              height={imageSizeHint.height}
+            />
           )}
         </>
       )}

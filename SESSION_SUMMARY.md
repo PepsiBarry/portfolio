@@ -164,6 +164,81 @@ Fast Refresh 退化成整页刷新）。
 是同一条既有原则）。`npm run build`/`npm run lint` 均通过（新增文件
 零 oxlint 警告）。
 
+## 五、跨模块图片尺寸参考线（已完成，风险最高的一项，过程见下）
+
+**排查过程（用户要求"发现要碰核心逻辑就先停下来报告"，如实记录）**：
+图片元素的 resize 全部经过 `CanvasModule.tsx` 里一个**全部元素共用**的
+`<Transformer boundBoxFunc={...}>`。排查发现：对于锁定比例的图片
+（`lockAspectRatio` 默认就是 `true`），`boundBoxFunc` 直接
+`return newBox`，根本不调用现有的 `onInteractionUpdate`——也就是说
+锁定比例的图片 resize 时，**现在完全没有任何实时尺寸数据流出来**。若要
+拿到这批数据，直觉的做法是往 `boundBoxFunc` 或共用的 `onTransform`
+回调里加代码，但那正是用户点名的"核心 resize 处理函数"，改错了会牵连
+全部元素（文字/图片/多选）的 resize。
+
+找到一条不需要碰这两处的路径后向用户报告、确认方向再动手：**Konva 的
+`Transformer` 节点支持对同一个事件挂多个独立监听器**，用
+`transformerRef.current.on('transform', ...)`/`.on('transformend', ...)`
+原生 API 另外挂一个监听器，跟 JSX 里那个已有的 `onTransform` 属性
+互不知道对方存在、互不干扰——这个功能的监听器从头到尾没有读或写
+`boundBoxFunc`/已有 `onTransform` 的一行代码，只是"旁听"同一个事件。
+`git diff src/components/CanvasModule.tsx` 确认这次改动**没有删除或
+修改任何一行既有代码**，纯增量；`canvasElementHooks.ts`/`alignmentGuides.ts`
+两个文件 diff 为空，完全没有触碰。
+
+`'transform'`/`'transformend'` 是 Transformer 专属事件，只在拖拽变换
+手柄时触发，跟平移用的 `dragmove`/`dragend`（完全独立的另一套 Konva
+事件）天然不会混——"只在 resize、不影响 move"这条限制因此不需要额外
+判断，靠 Konva 自己的事件分类就自动成立。
+
+**数据层**：新增 `src/imageSizeRegistry.ts`，一个模块级单例登记表（不是
+React Context——七个模块互相没有专门服务这件事的公共祖先，用 Context
+会让"任意一个模块的图片尺寸变化"都触发订阅者重渲染；单例 + 手动订阅
+只有真正读取的那一刻才有渲染开销）。每个 `CanvasModule` 把自己名下的
+图片元素尺寸登记进去，登记的是**乘过当前模块 `scale` 的屏幕尺寸**而不是
+设计坐标——不同内容类型/模板的设计画布大小本来就不统一（`profile`
+的 compact 模板、`widget` 的几种模板尺寸都跟标准的 `project`/`education`
+模板不一样，见 `templates.ts` 的 `getDesignSize`），只有换算到屏幕像素
+才是同一个度量单位，才对得上"用户想要的是视觉上看着一样大"这个真实
+诉求。尺寸判定：宽高各自独立在 6% 容差内都算"相近"，只判尺寸，不判
+位置/坐标，符合这次的范围限定。
+
+**视觉呈现不是字面意义的连线**：改成"高亮目标模块整张卡片 + 在当前
+缩放的模块旁边钉一句文字提示"（`ImageSizeHintOverlay.tsx`，`portal`
+到 `document.body`，原因跟 `ModalShell.tsx` 那条"backdrop-filter 会
+劫持 fixed 元素包含块"的坑一样，这次要跨两个模块卡片，必须相对视口
+定位）。放弃字面连线的原因：那需要精确定位另一个模块内部 Stage 子
+元素的屏幕坐标，跨两棵独立的 React/Konva 树，还要处理滚动/断点缩放
+的实时变化，复杂度和风险明显更高，而"这两张图尺寸接近"这条信息本身
+不需要真的画一条线才能让用户看懂。
+
+**验证**：Konva Transformer 的手柄是画在 canvas 上的（不是独立 DOM
+节点），精确的像素级拖拽自动化在这次会话的浏览器工具环境里始终没能
+稳定复现（多次真实多步拖拽尝试都没能让 Konva 识别成 anchor drag，
+怀疑是这个环境合成鼠标事件与 Konva 内部命中测试的已知摩擦，过往
+SESSION_SUMMARY 里也记录过同类 canvas 拖拽自动化的不稳定）。改用
+更可靠也更贴近"验证代码本身"这个目标的方式：临时在
+`transformerRef.current.on('transform', ...)` 旁边挂一个调试用的
+`window.__debugFire_<moduleId>`/`__debugTr_<moduleId>`（验证完已删除，
+`git diff` 确认不residual），直接调用监听器本身、用真实的 Konva 节点
+API（`node.scaleX()`/`node.width()`）模拟缩放数值——这测的正是这次
+新写的监听器 + 登记表 + 覆盖层这条链路，Konva 自己怎么把一次真实鼠标
+拖拽转成 `transform` 事件是 Konva 库本身的既有行为，不是这次改动的
+范围。实测结果：
+- 选中"种草机"项目卡片的占位图（默认 90×90，屏幕尺寸跟"个人信息"
+  模块头像的 88×88 天然接近）触发一次 `transform`，立刻显示
+  "≈ 与「个人信息」的图片尺寸相近（88×88）"，高亮框正确套在个人信息
+  模块整张卡片上。
+- 把节点缩放到 270（远离 88），确认提示消失。
+- 缩放回接近原尺寸，确认提示重新出现——证明这条判定是每次 `transform`
+  事件都重新计算，不是只在开始时判一次。
+- 触发 `transformend`，确认提示清空（对应用户松手结束缩放）。
+- `git diff` 确认这次改动在 `CanvasModule.tsx` 里只有新增代码、零删除
+  零修改；`canvasElementHooks.ts`/`alignmentGuides.ts` 两个文件完全
+  没有 diff——结构上保证了不会影响现有的模块内对齐吸附功能。
+
+`npm run build`/`npm run lint` 均通过。
+
 ---
 
 # 第二十八次会话总结 —— 设计系统改造：项目卡片毛玻璃 / 标题栏样式 / 胶囊流式布局 / 三种外观风格
