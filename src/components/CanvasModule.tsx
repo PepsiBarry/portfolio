@@ -280,9 +280,12 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
         // 详情入口是模块里最主要的行动点，第二十八轮"简约风"审查发现它原来
         // 用的是 chip-neutral（--bg-elevated，卡片同一套中性灰阶），跟卡片
         // 本身的底色几乎融为一体，不符合"关键行动点必须用有区分度的强调色"
-        // 这条三种风格通用的硬性规则。chip-soft（--accent-soft-bg，强调色的
-        // 浅色调）在保持默认文字色仍然可读的前提下给出明确的色彩区分。
-        backgroundColor: 'chip-soft',
+        // 这条三种风格通用的硬性规则，改成了 chip-soft。第二十九轮"按钮统一
+        // 配色"进一步把它拆成独立的 chip-cta 关键字（--cta-bg 令牌，默认值
+        // 等于 chip-soft 用的 --accent-soft-bg，但用户可以在"更换背景"面板
+        // 单独覆盖，不会连带影响其它用 chip-soft 的装饰性标签）——全站所有
+        // "查看详情"入口共用同一个可调色的令牌，不是逐个按钮单独配色。
+        backgroundColor: 'chip-cta',
         cornerRadius: 8,
         linkHref: detail.href,
         zIndex: previous.length ? Math.max(...previous.map((element) => element.zIndex)) + 1 : 1,

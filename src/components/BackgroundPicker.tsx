@@ -71,6 +71,9 @@ interface BackgroundPickerProps {
   onGlassTintChange: (tint: string | undefined) => void
   /** 批量把所选模块/标题栏的文字颜色统一设成一个值；undefined 是批量恢复跟随主题。 */
   onApplyBatchTextColor: (color: string | undefined) => void
+  /** "查看项目详情→"这类按钮的全站统一强调色；undefined 跟随 --accent-soft-bg。 */
+  ctaColor: string | undefined
+  onCtaColorChange: (color: string | undefined) => void
   /** 壁纸收藏（App 持有），透传给 UnsplashPanel */
   favorites: UnsplashFavorite[]
   onToggleFavorite: (photo: UnsplashPhoto) => void
@@ -95,6 +98,8 @@ export default function BackgroundPicker({
   glassTint,
   onGlassTintChange,
   onApplyBatchTextColor,
+  ctaColor,
+  onCtaColorChange,
   favorites,
   onToggleFavorite,
   onRemoveFavorite,
@@ -341,6 +346,32 @@ export default function BackgroundPicker({
           <p className="text-[11px] leading-relaxed text-ink-muted">
             批量文字色只对已经保存过内容（不是仍在用模板默认内容）的模块生效；标题栏不受此限制。
           </p>
+        )}
+      </div>
+
+      {/* 按钮统一配色（第二十九轮）：跟上面"模块毛玻璃"同理，属于跟背景
+          放在一起顺手调的全局外观设置，不属于任何一个 tab、对所有 tab
+          可见。全站所有"查看详情→"入口共用这一个颜色，不是逐个按钮
+          单独调——方案取舍见 SESSION_SUMMARY。 */}
+      <div className="mb-3 flex items-center gap-2 border-b border-line pb-3 text-xs text-ink-soft">
+        <span className="flex-none">详情按钮颜色</span>
+        <input
+          type="color"
+          value={ctaColor ?? '#3b82f6'}
+          onChange={(e) => onCtaColorChange(e.target.value)}
+          className="h-7 w-10 cursor-pointer rounded border border-line bg-surface p-0.5"
+          title="全站'查看项目详情→'这类按钮统一使用这个颜色"
+        />
+        {ctaColor ? (
+          <button
+            type="button"
+            onClick={() => onCtaColorChange(undefined)}
+            className="rounded border border-line px-2 py-1 text-[11px] text-ink-soft hover:bg-elevated"
+          >
+            ↺ 跟随主题
+          </button>
+        ) : (
+          <span className="text-[11px] text-ink-muted">当前跟随主题</span>
         )}
       </div>
 

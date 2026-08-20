@@ -30,7 +30,8 @@ export interface CanvasElement {
    * 仅 text 类型使用的圆角色块底色；用于标签、分格卡片等内容视觉，不是编辑器 UI。
    *
    * 第十六轮（小组件视觉重做）起，这个字段除了可以是字面颜色值，也可以是
-   * 语义令牌关键字——`'chip-soft'` / `'chip-neutral'` / `'chip-strong'`，
+   * 语义令牌关键字——`'chip-soft'` / `'chip-neutral'` / `'chip-strong'` /
+   * `'chip-cta'`（第二十九轮新增，详情入口按钮专用，见 canvasTheme.ts），
    * 由 `src/canvasTheme.ts` 的 `resolveChipFill()` 在渲染时解析成当前主题
    * 对应的具体颜色。跟 `color` 字段"存不存在决定要不要跟随主题"是同一类
    * 判断，只是这里额外多了"关键字 vs 字面值"这一层：模板生成的小组件底色
@@ -263,6 +264,13 @@ export interface ProfileSeed {
   /** 外观风格预设（简约/科技/科技活力），跟深浅色主题是独立维度，
    *  见 src/stylePreset.ts。缺失时按 'minimal'（默认简约风）处理。 */
   stylePreset?: StylePreset
+  /**
+   * 详情入口按钮（"查看项目详情→"/"查看成绩详情→"这类）的统一强调色
+   * （第二十九轮）。缺失时跟随 `--accent-soft-bg` 令牌（三种外观风格
+   * 各自的默认值），设置后覆盖全站所有这类按钮，不是逐个按钮单独调——
+   * 见 CLAUDE.md/SESSION_SUMMARY 里"按钮统一配色"选型说明。
+   */
+  ctaColor?: string
   /**
    * 收藏的 Unsplash 壁纸。主存储是 localStorage（换背景是本机偏好，不该每次
    * 都走"导出→替换文件→commit"那条重链路），这里再存一份是为了跟着配置

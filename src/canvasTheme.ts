@@ -56,6 +56,14 @@ export interface CanvasColors {
    */
   chipSoft: string
   chipNeutral: string
+  /**
+   * 详情入口按钮（"查看项目详情→"这类）的统一强调色（第二十九轮）。
+   * 拆成独立令牌而不是复用 chipSoft：chipSoft 是"随便交替用"的装饰色，
+   * chipCta 是"全站所有详情入口共用同一个、可被用户单独指定"的强调色——
+   * 概念上是两回事，虽然默认取值相同（都读 --accent-soft-bg 家族），
+   * 拆开之后用户改按钮色不会连带改到其它用 chipSoft 的装饰性标签。
+   */
+  chipCta: string
   /** 框选矩形的半透明填充 */
   marqueeFill: string
   /** 变换控制柄的填充色（描边用 toolAccent） */
@@ -88,6 +96,7 @@ function readCanvasColors(): CanvasColors {
       chartAccent: '#1d4ed8',
       chipSoft: '#eff6ff',
       chipNeutral: '#f3f4f6',
+      chipCta: '#eff6ff',
       marqueeFill: 'rgba(29,78,216,0.12)',
       handleFill: '#ffffff',
       placeholderFill: '#93c5fd',
@@ -107,6 +116,7 @@ function readCanvasColors(): CanvasColors {
     chartAccent: accent,
     chipSoft: token(s, '--accent-soft-bg', '#eff6ff'),
     chipNeutral: token(s, '--bg-elevated', '#f3f4f6'),
+    chipCta: token(s, '--cta-bg', '#eff6ff'),
     // 框选矩形要半透明，令牌里存的是不透明色，这里用 color-mix 在 CSS 侧
     // 算不了（已经出了 CSS 的作用域），所以单独给一个专用令牌
     marqueeFill: token(s, '--canvas-marquee-fill', 'rgba(29,78,216,0.12)'),
@@ -134,8 +144,12 @@ export function useCanvasColors(): CanvasColors {
     // data-style 也要盯：外观风格（第二十八轮）覆盖的是跟 data-theme 同一批
     // CSS 令牌（--accent/--bg-elevated/--accent-soft-bg 等），画布颜色必须
     // 在切换风格时同步重新解析，否则切了风格但画布里的"查看详情"胶囊、
-    // 学位图表柱子这些内容色会停留在上一个风格的颜色上。
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-style'] })
+    // 学位图表柱子这些内容色会停留在上一个风格的颜色上。style 也要盯：
+    // 按钮统一配色（第二十九轮）用 document.documentElement.style.
+    // setProperty('--cta-bg', ...) 写内联样式覆盖默认按钮色，那也是对
+    // <html> 元素的属性变化（style 本身是一个 attribute），不加进
+    // filter 的话切按钮色不会触发画布里"查看详情"胶囊重新解析颜色。
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-style', 'style'] })
     // 挂载时再读一次：内联防闪烁脚本可能在这个组件第一次算初始值之后才跑完
     setColors(readCanvasColors())
     return () => observer.disconnect()
@@ -179,6 +193,8 @@ export function resolveChipFill(backgroundColor: string | undefined, colors: Can
       return colors.chipNeutral
     case 'chip-strong':
       return colors.chartAccent
+    case 'chip-cta':
+      return colors.chipCta
     default:
       return backgroundColor
   }

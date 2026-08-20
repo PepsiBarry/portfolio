@@ -606,6 +606,18 @@ function App() {
   const stylePreset = profileData.stylePreset ?? 'minimal'
   const handleStylePresetChange = (style: typeof stylePreset) =>
     setProfileData((previous) => ({ ...previous, stylePreset: style }))
+  /**
+   * 按钮统一配色（第二十九轮）："查看项目详情→"这类详情入口按钮全站
+   * 共用一个可调色令牌 --cta-bg，不是逐个按钮单独配色——两个方案的取舍
+   * 见 SESSION_SUMMARY。缺省（undefined）时移除内联覆盖，让 --cta-bg
+   * 回落到 index.css 里 `var(--accent-soft-bg)` 的默认定义。
+   */
+  const handleCtaColorChange = (color: string | undefined) =>
+    setProfileData((previous) => ({ ...previous, ctaColor: color }))
+  useEffect(() => {
+    if (profileData.ctaColor) document.documentElement.style.setProperty('--cta-bg', profileData.ctaColor)
+    else document.documentElement.style.removeProperty('--cta-bg')
+  }, [profileData.ctaColor])
   // "选择模块应用毛玻璃"的目标是模块和标题栏的并集（第二十八轮起）：两类
   // id 命名空间不重叠（moduleId 形如 "project-1"，标题栏 id 形如
   // "section-project"），共用同一个 Set 不会互相踩踏。这里只取"第一个
@@ -1568,6 +1580,8 @@ function App() {
                     glassTint={glassTint}
                     onGlassTintChange={handleGlassTintChange}
                     onApplyBatchTextColor={applyBatchTextColor}
+                    ctaColor={profileData.ctaColor}
+                    onCtaColorChange={handleCtaColorChange}
                     favorites={favorites}
                     onToggleFavorite={handleToggleFavorite}
                     onRemoveFavorite={(id) => commitFavorites(favorites.filter((f) => f.id !== id))}
