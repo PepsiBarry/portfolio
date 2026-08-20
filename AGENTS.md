@@ -276,6 +276,13 @@ Tailwind 固定调色板 class——它们写死了亮色假设，dark 模式下
 4. 两个链接都要带 `utm_source` / `utm_medium`（`withUtm()`，注意处理
    "链接本身已带查询参数"要用 `&` 拼接的边界情况）。
 
+## CSS 视觉验证规范
+
+凡是涉及 CSS 的视觉或 computed style 变更，必须分别在开发服务器
+（`localhost:5173`）和生产预览（`localhost:4173`，读取 `dist/`）各验证一次。
+只验证其中一端不足以判定通过：开发环境不会经过与生产构建完全相同的 CSS
+压缩链路，生产环境也可能因陈旧 `dist/` 掩盖源码的真实状态。
+
 ## 响应式适配（已实现）
 
 断点分三档：手机（<768px）、平板（768-1024px）、桌面（>1024px），对应 `App.tsx` 里 `<ResponsiveGridLayout>`（`react-grid-layout` 的 `Responsive` + `WidthProvider`）的列数 12 / 6 / 2。设计原则是"整体等比缩放"而不是"元素级重排"：
