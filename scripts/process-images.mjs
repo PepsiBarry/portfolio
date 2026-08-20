@@ -3,7 +3,10 @@
  * 项目配图批处理（第十二轮）。
  *
  * 把 raw-images/ 下的原始素材（手机实拍 + 软件截图）按每张图各自的裁剪框
- * 处理成 public/projects/<项目>/ 下可直接用的成品：
+ * 处理成 public/project-media/<项目>/ 下可直接用的成品（目录名不叫
+ * `projects`——那会跟前端路由 `/projects/:slug` 撞名，生产环境上会导致
+ * Nginx 把详情页链接 301 到一个 403 的目录索引页，见 src/projectDetail.ts
+ * 里 imageUrls() 的注释）：
  *
  *   xxx.webp        主格式，页面用 <picture> 优先加载
  *   xxx.jpg / .png  兜底格式，给不支持 WebP 的浏览器
@@ -45,7 +48,7 @@ import sharp from 'sharp'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const RAW_DIR = join(ROOT, 'raw-images')
-const OUT_ROOT = join(ROOT, 'public', 'projects')
+const OUT_ROOT = join(ROOT, 'public', 'project-media')
 
 /** 所有输出文件体积总和的硬上限（项目可以在自己的配置里用 totalBudget 覆盖） */
 const DEFAULT_TOTAL_BUDGET = 900 * 1024
@@ -525,7 +528,7 @@ async function main() {
       console.log(`\n为落进 ${KB(totalBudget)}KB 预算，对照片做了 ${squeezeLog.length} 次降档（文字图未动）：`)
       squeezeLog.forEach((l) => console.log('  ' + l))
     }
-    console.log(`\n【${name}】-> public/projects/${name}/`)
+    console.log(`\n【${name}】-> public/project-media/${name}/`)
     console.table(rows.map((r) => ({ 文件: r.file, 格式: extname(r.file).slice(1), 尺寸: r.size, KB: KB(r.buf.length), 备注: r.note })))
     console.log(`合计 ${rows.length} 个文件，总体积 ${KB(total)} KB / 预算 ${KB(totalBudget)} KB（余量 ${KB(totalBudget - total)} KB）`)
     const over = rows.filter((r) => r.over)

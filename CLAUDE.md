@@ -75,9 +75,14 @@
    百分比一刀切）。**先判断这批图是 `kind:'photo'` 还是 `kind:'flat'`**，
    两条路径处理方式和踩坑点都不同，见下面单独一节。
 2. 跑 `node scripts/process-images.mjs <slug>`。它产出两样东西：
-   `public/projects/<slug>/` 下的 webp + 兜底 + 缩略图，以及
+   `public/project-media/<slug>/` 下的 webp + 兜底 + 缩略图，以及
    `config/projects/manifests/<slug>.json`（每个图片 key 的兜底扩展名和原生
    宽高）。**清单必须由脚本产出**，组件靠它拼路径、靠它阻止小图被拉伸。
+   **图片目录故意不叫 `public/projects/`**——那样会跟前端路由
+   `/projects/:slug` 撞名：生产环境 Nginx 的 `try_files` 命中同名物理目录后
+   会把不带斜杠的详情页链接 301 到带斜杠的目录路径，目录下没有
+   `index.html`、`autoindex` 又关着，最终 403，详情页整个打不开（第十五轮
+   实测踩过，见 src/projectDetail.ts 里 `imageUrls()` 的注释）。
 3. 写 `config/projects/<slug>.json`：`slug`/`title`/`subtitle`/`intro`/
    `heroImage`/`metrics`/`sections`。sections 支持 `text` / `image-single` /
    `image-pair` / `image-triple` / `closing` 五种。**每张图必须写 `alt`。**

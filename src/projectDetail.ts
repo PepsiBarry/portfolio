@@ -87,11 +87,19 @@ export function getImageMeta(slug: string, key: string): ImageMeta | null {
 
 /**
  * 一张图的三个 URL。图片放在 public/ 下，构建时原样复制，所以这里要自己
- * 拼上部署基路径（BASE_URL），不能写成裸的 `/projects/...`——站点部署在
+ * 拼上部署基路径（BASE_URL），不能写成裸的 `/project-media/...`——站点部署在
  * GitHub Pages 子路径时那样会 404。
+ *
+ * 目录名故意不叫 `projects`：它跟前端路由 `/projects/:slug` 撞了名字——
+ * 生产环境下 `public/projects/<slug>/` 这个物理目录一旦存在，Nginx 的
+ * `try_files $uri $uri/ ...` 命中 `$uri/` 分支后会对 `/projects/<slug>`
+ * （不带斜杠，也就是详情页链接真正指向的地址）发 301 到带斜杠的目录路径，
+ * 目录下没有 index.html、autoindex 又关着，最终变成 403——详情页整个打不
+ * 开。改成 `project-media` 这个不会跟任何路由重名的目录名，从根上避免这
+ * 类静态资源目录和 SPA 路由撞名的问题。
  */
 export function imageUrls(slug: string, key: string, meta: ImageMeta) {
-  const base = `${import.meta.env.BASE_URL}projects/${slug}/${key}`
+  const base = `${import.meta.env.BASE_URL}project-media/${slug}/${key}`
   return { webp: `${base}.webp`, fallback: `${base}.${meta.fallback}`, thumb: `${base}-thumb.webp` }
 }
 
