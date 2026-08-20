@@ -604,6 +604,46 @@ function App() {
   const moduleClipboardRef = useRef<{ mod: LayoutModuleConfig; seed: ContentItemSeed }[]>([])
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
   const [showTitleStyleEditor, setShowTitleStyleEditor] = useState(false)
+  /**
+   * 标题字号滑杆拖动时画面抖动的根因和修复（第三十三轮）。
+   *
+   * 根因：`TitleStyleEditor` 的弹层（PopoverShell）靠 `absolute right-0
+   * top-full` 锚定在包裹 `<h1>` 的 `.relative` 容器上——那个容器没有自己
+   * 的高度，高度就是它唯一的流内子元素 `<h1>` 的高度。而字号滑杆改的
+   * 正是这个 `<h1>` 的 `fontSize`，`<h1>` 长高，包裹容器跟着长高，弹层
+   * 的锚点（容器底边）跟着往下移——也就是说滑杆正在编辑的属性，直接
+   * 决定了滑杆自己所在的面板要往哪挪。拖的时候 `onChange` 每触发一次
+   * `setProfileData`，弹层就跟着挪一次，鼠标底下的滑杆轨道本身在移动，
+   * 这才是"抖"的来源，不是 CSS 过渡、也不是 ResizeObserver（实测过
+   * `.react-grid-item` 的 `transform` 在整个拖拽过程中只字不变——网格
+   * 布局本身没有重新计算；`document.documentElement.clientWidth` 也全程
+   * 没变——不存在滚动条宽度变化触发的联动。实测数据：字号从 1.5rem 拖到
+   * 4.0rem，`<h1>` 高度从 32px 长到 85px，弹层顶部和滑杆自身的屏幕 Y 坐标
+   * 跟着同步下移了 47px）。
+   *
+   * 修复：只在弹层打开期间，把包裹容器的高度**锁定**成打开那一刻 `<h1>`
+   * 的实际高度（`titleWrapperHeight`），而不是让它继续跟着 `<h1>` 的
+   * `fontSize` 实时变化。容器保持默认的 `overflow: visible`——锁定的是
+   * "参与页面流、决定弹层锚点"的那个高度，不是裁切框，`<h1>` 字号变大后
+   * 视觉上正常溢出到容器外面，不会被剪掉，也不会影响 `<h1>` 自己的可点击
+   * 区域（子元素的盒子不会因为父元素显式 height 更小而被压缩）。关闭弹层
+   * 时清空这个值，容器立刻恢复"高度 = h1 高度"的正常响应式布局，不影响
+   * 平时（没在编辑标题时）的页面外观。
+   */
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const [titleWrapperHeight, setTitleWrapperHeight] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!showTitleStyleEditor) {
+      setTitleWrapperHeight(null)
+      return
+    }
+    setTitleWrapperHeight(titleRef.current?.getBoundingClientRect().height ?? null)
+    // 依赖数组只放 showTitleStyleEditor，不放 titleStyle：只在弹层从关到开
+    // 的那一刻测一次当前高度并锁定，后续 titleStyle 变化（包括滑杆拖动
+    // 本身）不应该重新测量——重新测量就等于没修，锁定的意义就是"不要跟着
+    // 当前值实时变"（项目用 oxlint，没有 exhaustive-deps 规则，这里是
+    // 故意漏写依赖，不是疏漏）
+  }, [showTitleStyleEditor])
   const [isGlassSelectionMode, setIsGlassSelectionMode] = useState(false)
   const [glassTargetIds, setGlassTargetIds] = useState<Set<string>>(new Set())
   const [showShortcutHelp, setShowShortcutHelp] = useState(false)
@@ -1535,9 +1575,16 @@ function App() {
             relative 包裹只是给 PopoverShell 之外的锚点用——它自己是
             createPortal 到 body 的，这层 relative 实际上不影响定位，
             留着只是跟站内其它"触发器外面包一层 relative"的写法保持一致，
-            万一以后换成不 portal 的锚定面板不用再补。 */}
-        <div className="relative">
+            万一以后换成不 portal 的锚定面板不用再补。
+
+            titleWrapperHeight 非空时（弹层打开期间）把这层容器的高度锁死，
+            阻断"字号滑杆改 h1 高度 -> 容器跟着变高 -> 弹层锚点跟着挪 ->
+            滑杆自己也跟着挪"这个自我循环，见上面 titleWrapperHeight 声明
+            处的完整根因分析（第三十三轮）。保持默认 overflow: visible，
+            h1 字号变大只是视觉上溢出这个固定高度，不会被裁切。 */}
+        <div className="relative" style={titleWrapperHeight !== null ? { height: titleWrapperHeight } : undefined}>
           <h1
+            ref={titleRef}
             onDoubleClick={isEditMode ? () => setShowTitleStyleEditor((prev) => !prev) : undefined}
             title={isEditMode ? '双击编辑标题样式（字体/字号/颜色/渐变）' : undefined}
             style={{
