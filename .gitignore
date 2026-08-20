@@ -34,3 +34,6 @@ dist-ssr
 
 # 原始素材：体积大且是中间产物，处理后的成品在 public/ 下，那个要进仓库
 raw-images/
+
+
+AGENTS (2).md
