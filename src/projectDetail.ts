@@ -104,6 +104,7 @@ export function imageUrls(slug: string, key: string, meta: ImageMeta) {
  * 详情入口——这正是需求要的"没有详情页的模块不显示这个入口"。
  */
 const PROJECT_ID_TO_SLUG: Record<string, string> = {
+  'project-zhongcaoji': 'zhongcaoji',
   'project-stm32-outdoor-security': 'stm32-outdoor',
   'project-csharp-test-data-analysis': 'csharp-setb',
   'project-ros2-warehouse-robot': 'ros2-warehouse',

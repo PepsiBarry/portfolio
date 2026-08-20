@@ -21,8 +21,10 @@ import type {
   CanvasElement,
   ContentItemSeed,
   ContentKind,
+  DegreeCourseResult,
   DegreeInfo,
   DegreeScorePoint,
+  DegreeYearResult,
   ModuleAppearance,
   ProfileBackground,
   ProfileSeed,
@@ -291,6 +293,7 @@ const DEFAULT_BACKGROUND: ProfileBackground = { type: 'theme', value: '' }
 
 const FALLBACK_PROFILE: ProfileSeed = {
   name: '我',
+  siteTitle: '我 的作品集',
   englishName: '',
   positioning: '',
   avatar: '',
@@ -437,6 +440,43 @@ function normalizeScoreHistory(raw: unknown): DegreeScorePoint[] {
 }
 
 /**
+ * 三年完整成绩单（第三十轮，成绩详情页"三年完整成绩"模块）。按学年分组，
+ * 组内单科坏了跳过那一条，整组 year 缺失就跳过整组——跟 normalizeScoreHistory
+ * 同一个"能补的补、坏点不作废整体"的原则。
+ */
+function normalizeCourseResults(raw: unknown): DegreeYearResult[] {
+  if (!Array.isArray(raw)) return []
+  const result: DegreeYearResult[] = []
+  raw.forEach((item, index) => {
+    if (!isObject(item)) return
+    const year = str(item.year)
+    if (!year) {
+      warn(`profile.json 的 degree.courseResults[${index}] 缺少 year，已跳过`)
+      return
+    }
+    const courses: DegreeCourseResult[] = []
+    if (Array.isArray(item.courses)) {
+      item.courses.forEach((course, courseIndex) => {
+        if (!isObject(course)) return
+        const nameZh = str(course.nameZh)
+        const nameEn = str(course.nameEn)
+        if (!nameZh || !nameEn) {
+          warn(`profile.json 的 degree.courseResults[${index}].courses[${courseIndex}] 缺少 nameZh 或 nameEn，已跳过`)
+          return
+        }
+        if (typeof course.score !== 'number' || !Number.isFinite(course.score)) {
+          warn(`profile.json 的 degree.courseResults[${index}].courses[${courseIndex}] 的 score 不是有效数字，已跳过`)
+          return
+        }
+        courses.push({ nameZh, nameEn, score: course.score })
+      })
+    }
+    result.push({ year, courses })
+  })
+  return result
+}
+
+/**
  * 学位信息展示（第十五轮）。缺失/不是对象时返回 undefined——这是可选功能，
  * 没配置就完全不渲染，不是回退到一份占位数据。
  *
@@ -459,6 +499,8 @@ function normalizeDegree(raw: unknown): DegreeInfo | undefined {
     honoursThreshold: num(raw.honoursThreshold, 70),
     thresholdLabel: str(raw.thresholdLabel),
     summary: str(raw.summary),
+    scholarshipAmount: str(raw.scholarshipAmount),
+    courseResults: normalizeCourseResults(raw.courseResults),
   }
 }
 
@@ -468,8 +510,12 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
     return FALLBACK_PROFILE
   }
   const contact = isObject(raw.contact) ? raw.contact : {}
+  const name = str(raw.name, FALLBACK_PROFILE.name)
   return {
-    name: str(raw.name, FALLBACK_PROFILE.name),
+    name,
+    // 老配置没有这个字段（第三十三轮新增）：兜底成改动前实际显示的
+    // `${name} 的作品集`，效果跟改动前完全一样，不需要迁移
+    siteTitle: str(raw.siteTitle, `${name} 的作品集`),
     englishName: str(raw.englishName),
     positioning: str(raw.positioning),
     avatar: str(raw.avatar),

@@ -281,6 +281,36 @@ const PROJECTS = {
       { src: 'ros2-warehouse/grasping-demo.png', name: 'grasping-demo', kind: 'photo', crop: null, width: 1600 },
     ],
   },
+
+  /**
+   * zhongcaoji（第三十轮）：全员浏览器整窗截图（800x702，Puppeteer 之类的
+   * 固定视口截的），跟 csharp-setb 一样全是 kind:'flat'（界面 UI + 中文
+   * 等宽/黑体文字，压过头字会糊），crop 只做垂直方向——原图下方大段是
+   * 页面背景色的空白（生成页表单、批量页表单、用户列表页内容都远不到
+   * 视口底部），横向没有浏览器地址栏/标签栏要裁（截的就是视口内容，跟
+   * stm32-outdoor 的 dashboard-normal 同理），左右边缘留白本身就是版式
+   * 的一部分，不裁。裁剪像素边界用脚本扫了每张图的非背景色最后一行再加
+   * ~30px 呼吸空间定的，不是估的：
+   *   generate-filled 内容到 y=560、batch 到 y=436、admin-userlist 到
+   *   y=173；history-xiaohongshu / history-douyin / admin-userdetail 三张
+   *   本身内容就一直铺到视口底部（历史记录列表够长、详情页足够长），crop
+   *   留空。
+   * width 全部设成原图宽度 800（配合"只降不升"等价于不缩放），截图本来
+   * 就不大，缩放只会伤文字清晰度。
+   */
+  zhongcaoji: {
+    caps: {
+      _default: 100 * 1024, // 六张 UI 截图，字号比 csharp-setb 那批大、色彩更丰富，留比它宽松一点的单张上限
+    },
+    images: [
+      { src: 'zhongcaoji/generate-filled.jpg', name: 'generate-filled', kind: 'flat', crop: { left: 0, top: 0, width: 800, height: 590 }, width: 800 },
+      { src: 'zhongcaoji/batch.jpg', name: 'batch', kind: 'flat', crop: { left: 0, top: 0, width: 800, height: 466 }, width: 800 },
+      { src: 'zhongcaoji/history-xiaohongshu.jpg', name: 'history-xiaohongshu', kind: 'flat', crop: null, width: 800 },
+      { src: 'zhongcaoji/history-douyin.jpg', name: 'history-douyin', kind: 'flat', crop: null, width: 800 },
+      { src: 'zhongcaoji/admin-userlist.jpg', name: 'admin-userlist', kind: 'flat', crop: { left: 0, top: 0, width: 800, height: 210 }, width: 800 },
+      { src: 'zhongcaoji/admin-userdetail.jpg', name: 'admin-userdetail', kind: 'flat', crop: null, width: 800 },
+    ],
+  },
 }
 
 /**

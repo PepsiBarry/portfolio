@@ -29,12 +29,12 @@ export default function ExperienceDetailPage({ slug, profile, experience }: Expe
   useEffect(() => {
     if (!experience) return
     applyPageMeta({
-      title: `${experience.title} - ${profile.name}的作品集`,
+      title: `${experience.title} - ${profile.siteTitle}`,
       description: experience.role || experience.title,
       url: href(`/experience/${slug}`),
     })
     return () => applyPageMeta(null)
-  }, [experience, profile.name, slug])
+  }, [experience, profile.siteTitle, slug])
 
   if (!experience) return <DetailNotFound message={`找不到这段经历：${slug}`} />
 

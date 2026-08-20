@@ -27,6 +27,30 @@ import type { ProfileSeed } from '../types'
  *  computeScale，是给自由画布模块用的，这里不适用）。 */
 const MAX_SCALE = 1.5
 
+/**
+ * "三年完整成绩"模块的分数配色（第三十轮）。五档区间是**固定的**
+ * （40-49/50-59/60-69/70-79/80-100），不是按这批课程成绩内部的相对最高
+ * 最低值动态归一化——70 分在任何一批数据里都应该显得比 50 分深，不能因为
+ * 这学期恰好考得普遍高/低就改变视觉上的深浅含义。
+ *
+ * 颜色用 `--accent` 令牌的不同不透明度叠出五级深浅，不另起一套色值：
+ * 三态主题、五种配色预设切换时这块自动跟着变，不需要在这里维护第二份
+ * 调色板。不透明度越高越接近 100% 纯色的 `bg-accent`（跟"实心按钮用
+ * text-accent-ink 保证对比度"是同一个搭配关系），所以后两档（70 分以上）
+ * 背景已经比较饱和，改用 text-accent-ink 保证文字可读；前三档背景仍然
+ * 是浅色调，用 text-ink 即可。
+ */
+const SCORE_TIERS: { max: number; bg: string; text: string }[] = [
+  { max: 49, bg: 'bg-accent/12', text: 'text-ink' },
+  { max: 59, bg: 'bg-accent/28', text: 'text-ink' },
+  { max: 69, bg: 'bg-accent/46', text: 'text-ink' },
+  { max: 79, bg: 'bg-accent/70', text: 'text-accent-ink' },
+  { max: 100, bg: 'bg-accent', text: 'text-accent-ink' },
+]
+function scoreTier(score: number) {
+  return SCORE_TIERS.find((tier) => score <= tier.max) ?? SCORE_TIERS[SCORE_TIERS.length - 1]
+}
+
 function useChartScale() {
   const ref = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -56,12 +80,12 @@ export default function GradesPage({ profile }: GradesPageProps) {
   useEffect(() => {
     if (!degree) return
     applyPageMeta({
-      title: `成绩详情 - ${profile.name}的作品集`,
+      title: `成绩详情 - ${profile.siteTitle}`,
       description: degree.summary || degree.overallLabel,
       url: href('/grades'),
     })
     return () => applyPageMeta(null)
-  }, [degree, profile.name])
+  }, [degree, profile.siteTitle])
 
   if (!degree) return <DetailNotFound message="暂无成绩详情" />
 
@@ -69,6 +93,7 @@ export default function GradesPage({ profile }: GradesPageProps) {
     { value: degree.levelLabel, label: '学位等级' },
     { value: degree.overallLabel.replace(/^Overall\s*/i, ''), label: '总评分' },
     { value: `${degree.honoursThreshold}%`, label: degree.thresholdLabel },
+    { value: degree.scholarshipAmount, label: '奖学金' },
   ]
 
   return (
@@ -86,6 +111,36 @@ export default function GradesPage({ profile }: GradesPageProps) {
           <DegreeSection degree={degree} scale={scale} />
         </div>
       </section>
+
+      {degree.courseResults.length > 0 && (
+        <section className={`mx-auto w-full ${PROSE_MAX}`}>
+          <SectionHeading>三年完整成绩</SectionHeading>
+          <div className="flex flex-col gap-6">
+            {degree.courseResults.map((yearResult) => (
+              <div key={yearResult.year}>
+                <h3 className="mb-2 font-mono text-xs font-medium text-ink-soft">{yearResult.year}</h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {yearResult.courses.map((course) => {
+                    const tier = scoreTier(course.score)
+                    return (
+                      <div
+                        key={course.nameEn}
+                        className={`flex flex-col gap-1 rounded-lg border border-line px-3 py-2.5 ${tier.bg}`}
+                      >
+                        <span className={`text-[13px] leading-snug ${tier.text}`}>{course.nameZh}</span>
+                        <span className={`text-[10.5px] leading-snug opacity-70 ${tier.text}`}>{course.nameEn}</span>
+                        <span className={`mt-0.5 font-mono text-lg font-semibold leading-none ${tier.text}`}>
+                          {course.score}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {degree.tooltip && (
         <section className={`mx-auto w-full ${PROSE_MAX} border-t border-line pt-8`}>

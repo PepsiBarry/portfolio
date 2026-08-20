@@ -207,6 +207,28 @@ export interface DegreeScorePoint {
 }
 
 /**
+ * 单门课程的成绩（第三十轮，成绩详情页"三年完整成绩"模块）。
+ * `score` 是 0~100 的百分制原始分，不是等级制字母——GradesPage 按固定
+ * 区间给它上色（40-49/50-59/60-69/70-79/80-100 五档，跟这批数据内部的
+ * 相对高低无关），区间边界改动看 GradesPage.tsx 的 SCORE_TIERS。
+ *
+ * `nameZh`/`nameEn`（第三十一轮）：课程官方名称是英文（联合培养项目成绩单
+ * 原文），中文是译名，两个都要展示——卡片里中文在上（主要阅读语言）、
+ * 英文在下（对照原文，字号更小更淡），不是"取一个丢一个"的关系。
+ */
+export interface DegreeCourseResult {
+  nameZh: string
+  nameEn: string
+  score: number
+}
+
+/** 一个学年的完整成绩单：学年标签 + 该学年所有课程 */
+export interface DegreeYearResult {
+  year: string
+  courses: DegreeCourseResult[]
+}
+
+/**
  * "个人信息"模块里学位信息展示的数据（第十五轮）。整个字段可选——没有这份
  * 数据（老配置 / 不需要展示学位信息的 fork）时，画布上完全不渲染这一块，
  * 不是留白占位。
@@ -230,6 +252,11 @@ export interface DegreeInfo {
   thresholdLabel: string
   /** 图表下方的一句话说明 */
   summary: string
+  /** 奖学金金额（第三十一轮，成绩详情页第四张数据卡片，含币种符号，如
+   *  "£1,500"——是展示用的现成字符串，不是数值，不需要页面再拼币种） */
+  scholarshipAmount: string
+  /** 三年完整成绩单，按学年分组（第三十轮，成绩详情页"三年完整成绩"模块） */
+  courseResults: DegreeYearResult[]
 }
 
 /** 可选字体，语义关键字而不是原始 CSS font-family 字符串——跟
@@ -255,6 +282,16 @@ export interface TitleStyle {
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {
   name: string
+  /**
+   * 全站标题（第三十三轮）：主页大标题、以及各详情页浏览器标签页标题/
+   * 分享预览标题的完整文本，比如 `"赵柏闻 的作品集"`。以前这几处标题都是
+   * 代码里拼出来的 `${name} 的作品集`，用户没法去掉或改动"的作品集"这
+   * 四个字；这个字段是自由文本，不再由 `name` 拼接生成——`name` 继续只
+   * 给"个人信息"模块自己用，两处文字本来就是独立的，不需要重新耦合。
+   * 缺失时 `normalizeProfile` 用 `${name} 的作品集` 兜底，老配置不需要
+   * 迁移，效果跟改动前完全一样。
+   */
+  siteTitle: string
   englishName: string
   positioning: string
   avatar: string

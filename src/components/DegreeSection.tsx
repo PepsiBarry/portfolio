@@ -218,26 +218,35 @@ export default function DegreeSection({ degree, scale }: DegreeSectionProps) {
             />
 
             {/* 一等学位分数线：先画虚线，柱子后画，柱子超过分数线的部分
-                会自然盖在虚线上方，是常见图表画法，不需要额外裁切逻辑 */}
+                会自然盖在虚线上方，是常见图表画法，不需要额外裁切逻辑。
+                第三十一轮加粗到 2px、label 换成加粗的主文字色——分数线是
+                这张图表的判断基准，视觉上要比柱子本身更"钉"得住，不能被
+                两侧同样用了强调色的柱子抢戏 */}
             <Line
               points={[MARGIN, thresholdY, MARGIN + CONTENT_WIDTH, thresholdY]}
               stroke={colors.textSecondary}
-              strokeWidth={1}
-              dash={[4, 4]}
+              strokeWidth={2}
+              dash={[5, 3]}
               listening={false}
             />
             <Text
               x={MARGIN}
-              y={thresholdY - 14}
+              y={thresholdY - 15}
               text={degree.thresholdLabel}
-              fontSize={10}
-              fill={colors.textSecondary}
+              fontSize={11}
+              fontStyle="bold"
+              fill={colors.textDefault}
             />
 
             {degree.scoreHistory.map((point, index) => {
               const height = barHeight(point.percentage)
               const x = barX(index)
               const y = BASELINE_Y - height
+              // 第三十一轮：柱子颜色按"是否过一等学位线"分两档，不再统一用
+              // 强调色——未过线（第一年 54.0%）用次要文字色画成偏暗/中性的
+              // 柱子，过线的年份才用强调色，颜色本身就在传达"过没过线"这个
+              // 判断，不需要盯着分数线对比才看得出来
+              const crossedThreshold = point.percentage >= degree.honoursThreshold
               return (
                 <Group key={`${point.year}-${index}`}>
                   <Rect
@@ -245,7 +254,7 @@ export default function DegreeSection({ degree, scale }: DegreeSectionProps) {
                     y={y}
                     width={barWidth}
                     height={height}
-                    fill={colors.chartAccent}
+                    fill={crossedThreshold ? colors.chartAccent : colors.textSecondary}
                     cornerRadius={[3, 3, 0, 0]}
                   />
                   <Text

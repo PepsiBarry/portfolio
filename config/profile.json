@@ -1,5 +1,6 @@
 {
   "name": "赵柏闻",
+  "siteTitle": "赵柏闻 的作品集",
   "englishName": "BAIWEN ZHAO",
   "positioning": "技术背景扎实的产品/项目型人才",
   "avatar": "",
@@ -26,7 +27,43 @@
     ],
     "honoursThreshold": 70,
     "thresholdLabel": "一等学位线",
-    "summary": "三年间加权平均分从 54.0% 提升到 77.2%，第二年起进入一等学位区间。"
+    "summary": "三年间加权平均分从 54.0% 提升到 77.2%，第二年起进入一等学位区间。",
+    "scholarshipAmount": "£1,500",
+    "courseResults": [
+      {
+        "year": "2023/24",
+        "courses": [
+          { "nameZh": "中级英语(联合培养课程)", "nameEn": "Intermediate English for Franchised Programmes", "score": 50 },
+          { "nameZh": "电子工程实践", "nameEn": "Electronic Engineering Practice", "score": 54 },
+          { "nameZh": "工程数学", "nameEn": "Engineering Mathematics", "score": 43 },
+          { "nameZh": "模拟电子技术", "nameEn": "Analogue Electronics", "score": 44 },
+          { "nameZh": "数字电子技术", "nameEn": "Digital Electronics", "score": 60 },
+          { "nameZh": "软件开发 1", "nameEn": "Software Development 1", "score": 73 }
+        ]
+      },
+      {
+        "year": "2024/25",
+        "courses": [
+          { "nameZh": "中高级英语(联合培养课程)", "nameEn": "Upper-Intermediate English for Franchised Programmes", "score": 56 },
+          { "nameZh": "数据通信", "nameEn": "Data Communications", "score": 73 },
+          { "nameZh": "信号与系统", "nameEn": "Signals and Systems", "score": 52 },
+          { "nameZh": "电子系统应用", "nameEn": "Electronic System Applications", "score": 94 },
+          { "nameZh": "电子系统", "nameEn": "Electronic Systems", "score": 70 },
+          { "nameZh": "数字系统", "nameEn": "Digital Systems", "score": 83 }
+        ]
+      },
+      {
+        "year": "2025/26",
+        "courses": [
+          { "nameZh": "软件开发 2", "nameEn": "Software Development 2", "score": 88 },
+          { "nameZh": "计算机视觉", "nameEn": "Computer Vision", "score": 78 },
+          { "nameZh": "微控制器系统", "nameEn": "Microcontroller Systems", "score": 76 },
+          { "nameZh": "机器智能", "nameEn": "Machine Intelligence", "score": 67 },
+          { "nameZh": "毕业设计", "nameEn": "Project", "score": 78 },
+          { "nameZh": "工程职业素养", "nameEn": "Engineering Professionalism", "score": 74 }
+        ]
+      }
+    ]
   },
   "canvasElements": null
 }

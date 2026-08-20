@@ -24,7 +24,7 @@ import ExperienceDetailPage from './components/ExperienceDetailPage'
 import SectionHeader from './components/SectionHeader'
 import { href, isEditRoute, isGradesRoute, matchExperienceSlug, matchProjectSlug, useRoutePath } from './router'
 import { slugForProjectId } from './projectDetail'
-import { experienceIdForSlug, slugForExperienceId } from './experienceDetail'
+import { experienceIdForSlug } from './experienceDetail'
 import { createElementId } from './utils/uuid'
 import { createWidgetSeed } from './widgetTemplates'
 import {
@@ -295,9 +295,18 @@ function labelFor(mod: LayoutModuleConfig, seed: ContentSeed): string {
  *     链到的 /grades 页面本来就是靠这份数据画图表，没有数据链过去也是
  *     空的，不如干脆不显示入口（图片/项目那边也是同一个"没有内容就不显示
  *     入口"的原则）。
- *   - 工作经历：查 `EXPERIENCE_ID_TO_SLUG`，目前详情页只是占位架子，但
- *     入口本身不因为"内容还没填"而隐藏——用户点进去能看到"正在整理中"，
- *     比看不到入口更诚实。
+ *   - 工作经历：**第三十一轮移除**。原来的想法是"入口本身不因为内容还没
+ *     填而隐藏，用户点进去能看到'正在整理中'，比看不到入口更诚实"，但
+ *     `ExperienceDetailPage.tsx` 目前只是一个占位架子、完全没有正文，
+ *     点进去等于一个死链接，对访客没有任何信息量，比不显示入口更糟。
+ *     `EXPERIENCE_ID_TO_SLUG`（src/experienceDetail.ts）和 `/experience/:slug`
+ *     路由本身没有删——等这个详情页真正填了内容（跟 project 详情页一样
+ *     走 `config/projects/<slug>.json` 那套模式，或者哪怕只是先写一段
+ *     文字），把下面这条 `experience` 分支换回项目/教育那种"查表返回
+ *     href"的写法（重新从 `./experienceDetail` import `slugForExperienceId`，
+ *     照抄 project 分支：`slugForExperienceId(mod.refId)` 查到 slug 就
+ *     返回 `{ href: '/experience/' + slug, label: '查看详情 →' }`），detail
+ *     入口会自动重新出现在卡片上，不需要动 CanvasModule.tsx 或任何调用方。
  */
 function detailFor(mod: LayoutModuleConfig, profileData: ProfileSeed): { href: string; label: string } | null {
   if (mod.contentKind === 'project' && mod.refId) {
@@ -307,10 +316,7 @@ function detailFor(mod: LayoutModuleConfig, profileData: ProfileSeed): { href: s
   if (mod.contentKind === 'education' && profileData.degree) {
     return { href: '/grades', label: '查看成绩详情 →' }
   }
-  if (mod.contentKind === 'experience' && mod.refId) {
-    const slug = slugForExperienceId(mod.refId)
-    return slug ? { href: `/experience/${slug}`, label: '查看详情 →' } : null
-  }
+  // experience：详情页还没有实质内容，不生成入口，见上面的函数注释
   return null
 }
 
@@ -1555,10 +1561,12 @@ function App() {
               profileData.background.type === 'theme' ? '' : 'on-custom-background'
             }`}
           >
-            {profileData.name} 的作品集
+            {profileData.siteTitle}
           </h1>
           {showTitleStyleEditor && (
             <TitleStyleEditor
+              titleText={profileData.siteTitle}
+              onTitleTextChange={(siteTitle) => setProfileData((previous) => ({ ...previous, siteTitle }))}
               value={profileData.titleStyle}
               onChange={(titleStyle) => setProfileData((previous) => ({ ...previous, titleStyle }))}
               onClose={() => setShowTitleStyleEditor(false)}

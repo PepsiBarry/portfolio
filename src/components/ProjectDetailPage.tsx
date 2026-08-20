@@ -97,13 +97,13 @@ export default function ProjectDetailPage({ slug, profile }: ProjectDetailPagePr
   useEffect(() => {
     if (!data) return
     applyPageMeta({
-      title: `${data.title} - ${profile.name}的作品集`,
+      title: `${data.title} - ${profile.siteTitle}`,
       description: data.intro,
       image: heroMeta ? imageUrls(slug, data.heroImage, heroMeta).webp : undefined,
       url: href(`/projects/${slug}`),
     })
     return () => applyPageMeta(null)
-  }, [slug, data, heroMeta, profile.name])
+  }, [slug, data, heroMeta, profile.siteTitle])
 
   if (!data) return <DetailNotFound message={`找不到项目：${slug}`} />
 

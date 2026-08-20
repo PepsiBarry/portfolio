@@ -85,12 +85,21 @@
 
       try/catch 是必须的：隐私模式下读 localStorage 会直接抛异常，不接住
       的话整个页面在第一行脚本就挂了。
+
+      新访客默认深色（第三十一轮，跟 src/theme.ts 的 readThemePreference()
+      同步改）：localStorage 完全没存过值时，默认偏好是 'dark'，不是
+      'system'——所以下面没有存过值的分支不会再去查
+      prefers-color-scheme，直接给 'dark'。隐私模式读 localStorage 直接
+      抛异常那条 catch 分支同理也给 'dark'，理由一样：这类访客本质上
+      也是"从没存过偏好"的新访客。已经存过 light/dark/system 任意一个
+      值的访客，走的是上面 isPreference 命中的分支，这条默认值改动不会
+      影响到他们。
     -->
     <script>
       (function () {
         try {
           var stored = window.localStorage.getItem('portfolio-theme')
-          var preference = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+          var preference = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark'
           var resolved =
             preference === 'system'
               ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -99,7 +108,7 @@
               : preference
           document.documentElement.dataset.theme = resolved
         } catch (e) {
-          document.documentElement.dataset.theme = 'light'
+          document.documentElement.dataset.theme = 'dark'
         }
       })()
     </script>

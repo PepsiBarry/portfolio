@@ -1,13 +1,24 @@
 /**
  * 主题（深/浅色）状态管理（第四轮）。
  *
- * 三态而不是两态：`'system'` / `'light'` / `'dark'`，默认 `'system'`。
+ * 三态而不是两态：`'system'` / `'light'` / `'dark'`。
  * 两态做不到"跟随系统"——用户在系统里切深浅色时网页应该实时跟着变，而
  * 一个只存 light/dark 的开关一旦被点过一次就永远锁死了。
  *
  * 存的是**偏好**（可能是 'system'），写到 DOM 上的是**解析后的结果**
  * （永远是 'light' 或 'dark'）。这样 CSS 那边只需要处理两种情况，不用
  * 再写一遍 prefers-color-scheme 媒体查询——少一处会写歪的地方。
+ *
+ * **新访客默认深色（第三十一轮）**：`readThemePreference()` 在
+ * localStorage 完全没存过值时，回退到的默认偏好是 `'dark'`，不是
+ * `'system'`——这是站主的显式产品选择（新访客首屏就应该是深色），
+ * 跟"根据操作系统当前是深色就顺带显示深色"是两回事：即使访客的系统是
+ * 浅色模式，第一次打开也应该是深色；因为默认偏好本身就是 `'dark'`
+ * （不是 `'system'`），`watchSystemTheme()` 不会对这类访客生效，系统
+ * 切深浅色也不会带着页面变化，这正是"显式默认"而不是"系统跟随"的体现。
+ * 只要 localStorage 里出现过任何一次显式写入（哪怕是用户手动点成了
+ * "跟随系统"），`readThemePreference()` 就会读到那个真实存过的值，不再
+ * 触发这条默认分支——老访客保存过的偏好完全不受这次改动影响。
  *
  * ⚠️ 这个文件里的存储 key、属性名、默认值跟 index.html `<head>` 里那段
  * 防闪烁内联脚本是**重复的**。那段脚本必须在 React 挂载之前同步执行完，
@@ -29,13 +40,13 @@ function isPreference(value: unknown): value is ThemePreference {
 }
 
 /** 读用户存下来的偏好；没存过、存了脏数据、或者 localStorage 根本不可用
- *  （隐私模式）都回退到 'system' */
+ *  （隐私模式）都回退到 'dark'——新访客的显式默认深色，见文件头注释 */
 export function readThemePreference(): ThemePreference {
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return isPreference(raw) ? raw : 'system'
+    return isPreference(raw) ? raw : 'dark'
   } catch {
-    return 'system'
+    return 'dark'
   }
 }
 

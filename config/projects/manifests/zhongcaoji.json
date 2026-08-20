@@ -1,0 +1,32 @@
+{
+  "generate-filled": {
+    "fallback": "png",
+    "width": 800,
+    "height": 590
+  },
+  "batch": {
+    "fallback": "png",
+    "width": 800,
+    "height": 466
+  },
+  "history-xiaohongshu": {
+    "fallback": "png",
+    "width": 800,
+    "height": 702
+  },
+  "history-douyin": {
+    "fallback": "png",
+    "width": 800,
+    "height": 702
+  },
+  "admin-userlist": {
+    "fallback": "png",
+    "width": 800,
+    "height": 210
+  },
+  "admin-userdetail": {
+    "fallback": "png",
+    "width": 800,
+    "height": 702
+  }
+}
