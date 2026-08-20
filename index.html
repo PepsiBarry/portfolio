@@ -10,6 +10,28 @@
          里加禁止缩放的参数（第六轮 6-3）。 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
+    <!--
+      主标题艺术字可选字体（第二十九轮）。项目本身没有引入过任何自定义
+      字体（Tailwind 默认 sans 栈），这次只为主标题（"XX 的作品集"）加
+      两款有设计感、且覆盖中文字形的 Google Fonts——大多数"设计感强"的
+      展示字体只有拉丁字母，中文部分会退回默认字体，不会出现"选了字体
+      却没变化"的情况。两款都常驻在 Google 免费字体库，不需要自己托管
+      字体文件（省了字重取舍、子集化、仓库体积这些成本）：
+        - Noto Serif SC（思源宋体）：衬线，比默认无衬线更有"标题感"，
+          笔画规整，正式场合也压得住。
+        - Ma Shan Zheng（马善政毛笔行书）：手写毛笔风格，装饰性强，
+          适合想要更有个性的艺术字效果。
+      只挂在主标题一个元素上（TitleStyleEditor.tsx），不影响全站正文
+      字体，代价是这两个 <link> 请求——对只有一行标题的使用场景，
+      成本明显低于自己托管字体文件。
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@700&display=swap"
+      rel="stylesheet"
+    />
+
     <title>赵柏闻 - 作品集</title>
     <meta
       name="description"

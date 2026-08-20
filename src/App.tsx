@@ -11,6 +11,8 @@ import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
 import ThemeToggle from './components/ThemeToggle'
 import StylePresetToggle from './components/StylePresetToggle'
+import TitleStyleEditor from './components/TitleStyleEditor'
+import { TITLE_FONT_STACKS } from './titleStyle'
 import { forcedThemeForStyle } from './stylePreset'
 import ShortcutHelp from './components/ShortcutHelp'
 import BeianFooter from './components/BeianFooter'
@@ -595,6 +597,7 @@ function App() {
    *  内容种子"的快照，粘贴时各生成一套新 id，不是共享引用。 */
   const moduleClipboardRef = useRef<{ mod: LayoutModuleConfig; seed: ContentItemSeed }[]>([])
   const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
+  const [showTitleStyleEditor, setShowTitleStyleEditor] = useState(false)
   const [isGlassSelectionMode, setIsGlassSelectionMode] = useState(false)
   const [glassTargetIds, setGlassTargetIds] = useState<Set<string>>(new Set())
   const [showShortcutHelp, setShowShortcutHelp] = useState(false)
@@ -1522,14 +1525,46 @@ function App() {
             或者用户挑的任意一张照片——跟当前是 light 还是 dark 完全无关。
             背景不是"跟随主题"时给标题加一层半透明底衬，让它永远站在
             --bg-surface 上，对比度就永远是实测过的那个值（第五轮，
-            见 index.css 的 .on-custom-background） */}
-        <h1
-          className={`text-xl font-bold text-ink sm:text-2xl ${
-            profileData.background.type === 'theme' ? '' : 'on-custom-background'
-          }`}
-        >
-          {profileData.name} 的作品集
-        </h1>
+            见 index.css 的 .on-custom-background）。
+            relative 包裹只是给 PopoverShell 之外的锚点用——它自己是
+            createPortal 到 body 的，这层 relative 实际上不影响定位，
+            留着只是跟站内其它"触发器外面包一层 relative"的写法保持一致，
+            万一以后换成不 portal 的锚定面板不用再补。 */}
+        <div className="relative">
+          <h1
+            onDoubleClick={isEditMode ? () => setShowTitleStyleEditor((prev) => !prev) : undefined}
+            title={isEditMode ? '双击编辑标题样式（字体/字号/颜色/渐变）' : undefined}
+            style={{
+              fontFamily: profileData.titleStyle?.fontFamily
+                ? TITLE_FONT_STACKS[profileData.titleStyle.fontFamily]
+                : undefined,
+              fontSize: profileData.titleStyle?.fontSize ? `${profileData.titleStyle.fontSize}rem` : undefined,
+              ...(profileData.titleStyle?.gradientFrom && profileData.titleStyle?.gradientTo
+                ? {
+                    backgroundImage: `linear-gradient(90deg, ${profileData.titleStyle.gradientFrom}, ${profileData.titleStyle.gradientTo})`,
+                    WebkitBackgroundClip: 'text',
+                    backgroundClip: 'text',
+                    color: 'transparent',
+                    WebkitTextFillColor: 'transparent',
+                  }
+                : profileData.titleStyle?.color
+                  ? { color: profileData.titleStyle.color }
+                  : {}),
+            }}
+            className={`text-xl font-bold text-ink sm:text-2xl ${isEditMode ? 'cursor-pointer' : ''} ${
+              profileData.background.type === 'theme' ? '' : 'on-custom-background'
+            }`}
+          >
+            {profileData.name} 的作品集
+          </h1>
+          {showTitleStyleEditor && (
+            <TitleStyleEditor
+              value={profileData.titleStyle}
+              onChange={(titleStyle) => setProfileData((previous) => ({ ...previous, titleStyle }))}
+              onClose={() => setShowTitleStyleEditor(false)}
+            />
+          )}
+        </div>
         {/* 齿轮是一个正常链接，刻意不走 History API：点击必须向 `/edit` 发出
             页面请求，让 Nginx Basic Auth 在服务器层执行校验。 */}
         <div className="flex flex-none flex-wrap items-center gap-2">

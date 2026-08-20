@@ -117,6 +117,53 @@ CSS 新增令牌 `--cta-bg: var(--accent-soft-bg)`（只在 `:root` 定义一次
 "↺ 跟随主题"确认 `ctaColor` 从草稿里清空、`--cta-bg` 回落到当前主题的
 `--accent-soft-bg` 默认值。`npm run build`/`npm run lint` 均通过。
 
+## 四、主标题支持自定义样式（艺术字，已完成）
+
+主标题（"XX 的作品集"）是 `App.tsx` 头部一个普通 DOM `<h1>`，不属于
+任何 Konva 画布模块——这点先弄清楚很关键，意味着渐变文字直接用 CSS
+`background-clip: text` 就行，成本很低，跟"画布里的名字文字要渐变"是
+完全不同量级的问题（那个是 Konva canvas 位图，CSS 管不到，第二十八轮
+评估过成本明显更高，跳过了）。
+
+**字体**：项目此前没有引入过任何自定义字体。新增两款 Google Fonts
+（`index.html` 加 `<link>`，只为这一个标题元素加载，不影响全站正文）：
+`Noto Serif SC`（思源宋体，衬线，更有标题感）、`Ma Shan Zheng`（毛笔
+行书，装饰性强）——都特意选了**覆盖中文字形**的字体，因为标题内容
+（"赵柏闻 的作品集"）是纯中文，选一个只有拉丁字母好看的"设计感"字体
+在这个场景下会是"选了等于没选"（中文部分照样回落默认字体）。
+
+**渐变文字**：`gradientFrom`/`gradientTo` 都有值时用
+`linear-gradient` + `background-clip: text` + `color: transparent`；
+只设置其中一个字段不生效（要求成对），避免出现"渐变只设了一半、
+显示效果不可预期"的中间态。
+
+**数据结构**：`ProfileSeed.titleStyle?: TitleStyle`
+（`fontFamily?: TitleFontFamily`/`fontSize?: number`/`color?: string`/
+`gradientFrom?`/`gradientTo?`），走 configSchema 校验，`normalizeTitleStyle`
+里所有字段全空时整体返回 `undefined`（不在导出的 profile.json 里留
+空壳字段）。字体的语义关键字 → CSS font-family 映射表拆到独立的
+`src/titleStyle.ts`（不跟组件放一起，遵循项目已有的
+`theme.ts`/`stylePreset.ts` 惯例——纯数据模块和 React 组件分开放，
+oxlint 的 `only-export-components` 规则会检查这个，混着放会让
+Fast Refresh 退化成整页刷新）。
+
+**交互**：双击标题弹出 `TitleStyleEditor.tsx`（`PopoverShell` 外壳，
+跟"更换背景"同一套弹层规范），只在编辑模式下可用。面板内容：字体
+3 选 1、字号滑杆（1~4rem）、"纯色 / 渐变"切换（渐变模式显示起止两个
+颜色选择器）、"↺ 恢复默认标题样式"一键清空。
+
+**验证**：双击标题打开面板 → 选"思源宋体"，`computed style` 确认
+`font-family` 变成 `"Noto Serif SC", serif`；勾选"渐变文字色"，
+`computed style` 确认 `background-image`/`background-clip: text`/
+`color: transparent` 同时生效，截图确认标题从"赵柏"到"作品集"呈现
+蓝→粉过渡，视觉清晰可辨；本机草稿写入 → 刷新页面 → 字体和渐变都正确
+还原；点击重置按钮确认 `font-family`/`background-image`/`color` 全部
+回落到默认（无衬线字体栈、`none`、跟随主题的 `--text-primary`）。
+深浅两套主题下都检查过标题依然清晰可读（渐变色是用户自选的固定颜色，
+不跟随主题，这是预期行为，跟画布里"用户显式指定过颜色就不再跟随主题"
+是同一条既有原则）。`npm run build`/`npm run lint` 均通过（新增文件
+零 oxlint 警告）。
+
 ---
 
 # 第二十八次会话总结 —— 设计系统改造：项目卡片毛玻璃 / 标题栏样式 / 胶囊流式布局 / 三种外观风格

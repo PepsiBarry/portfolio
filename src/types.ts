@@ -232,6 +232,26 @@ export interface DegreeInfo {
   summary: string
 }
 
+/** 可选字体，语义关键字而不是原始 CSS font-family 字符串——跟
+ *  CanvasElement.backgroundColor 的 'chip-soft' 那套关键字约定一样，
+ *  实际字体栈由 TitleStyleEditor.tsx 统一维护，改字体只用改一个地方。
+ *  缺失/'system' 都表示跟随全站默认无衬线字体。 */
+export type TitleFontFamily = 'system' | 'noto-serif-sc' | 'ma-shan-zheng'
+
+/** 主标题（"XX 的作品集"）的艺术字样式（第二十九轮）。整个字段可选，
+ *  缺失就是当前的固定样式（无衬线、跟随主题的 text-ink）。 */
+export interface TitleStyle {
+  fontFamily?: TitleFontFamily
+  /** 字号，rem；缺失用现有的 text-xl/sm:text-2xl 响应式默认值。 */
+  fontSize?: number
+  /** 纯色文字色；跟 gradientFrom/To 互斥——渐变优先级更高，两者都设置时
+   *  以渐变为准（渲染层判断 gradientFrom 是否存在，不看 color）。 */
+  color?: string
+  /** 渐变文字的起止色；两者都有值才生效（CSS background-clip:text）。 */
+  gradientFrom?: string
+  gradientTo?: string
+}
+
 /** profile.json 的种子数据结构 */
 export interface ProfileSeed {
   name: string
@@ -271,6 +291,8 @@ export interface ProfileSeed {
    * 见 CLAUDE.md/SESSION_SUMMARY 里"按钮统一配色"选型说明。
    */
   ctaColor?: string
+  /** 主标题（"XX 的作品集"）的艺术字样式；缺失就是现有固定样式。 */
+  titleStyle?: TitleStyle
   /**
    * 收藏的 Unsplash 壁纸。主存储是 localStorage（换背景是本机偏好，不该每次
    * 都走"导出→替换文件→commit"那条重链路），这里再存一份是为了跟着配置

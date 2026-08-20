@@ -26,6 +26,8 @@ import type {
   ModuleAppearance,
   ProfileBackground,
   ProfileSeed,
+  TitleFontFamily,
+  TitleStyle,
 } from './types'
 import { isStylePreset } from './stylePreset'
 
@@ -391,6 +393,28 @@ function normalizeAppearance(raw: unknown): ModuleAppearance | undefined {
   return { opacity, blur }
 }
 
+const VALID_TITLE_FONTS: TitleFontFamily[] = ['system', 'noto-serif-sc', 'ma-shan-zheng']
+
+/** 主标题艺术字样式（第二十九轮）。整个对象可选，字段各自独立可有可无——
+ *  用户可能只想换字体不改颜色，或者只设渐变不管字号。 */
+function normalizeTitleStyle(raw: unknown): TitleStyle | undefined {
+  if (!isObject(raw)) return undefined
+  const fontFamily = typeof raw.fontFamily === 'string' && VALID_TITLE_FONTS.includes(raw.fontFamily as TitleFontFamily)
+    ? (raw.fontFamily as TitleFontFamily)
+    : undefined
+  const fontSize = typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize)
+    ? Math.min(4, Math.max(1, raw.fontSize))
+    : undefined
+  const color = typeof raw.color === 'string' && raw.color ? raw.color : undefined
+  const gradientFrom = typeof raw.gradientFrom === 'string' && raw.gradientFrom ? raw.gradientFrom : undefined
+  const gradientTo = typeof raw.gradientTo === 'string' && raw.gradientTo ? raw.gradientTo : undefined
+  const style = { fontFamily, fontSize, color, gradientFrom, gradientTo }
+  // 全部字段都没意义（老配置压根没这个字段，或者手改成了空对象）就返回
+  // undefined，不在导出的 profile.json 里留一个空壳字段
+  const hasAnyValue = Object.values(style).some((value) => value !== undefined)
+  return hasAnyValue ? style : undefined
+}
+
 /** 一个成绩数据点：year 缺失/百分比不是有限数字就跳过这一条，不让整份
  *  degree 数据因为一个坏点作废 */
 function normalizeScoreHistory(raw: unknown): DegreeScorePoint[] {
@@ -463,6 +487,7 @@ export function normalizeProfile(raw: unknown): ProfileSeed {
     moduleAppearance: normalizeAppearance(raw.moduleAppearance),
     stylePreset: isStylePreset(raw.stylePreset) ? raw.stylePreset : undefined,
     ctaColor: typeof raw.ctaColor === 'string' && raw.ctaColor ? raw.ctaColor : undefined,
+    titleStyle: normalizeTitleStyle(raw.titleStyle),
     // 收藏跟着配置导入；逐项校验在 unsplashFavorites.ts 里做（跳过坏的那条，
     // 不让整份收藏作废），这里只负责把字段透过来
     unsplashFavorites: Array.isArray(raw.unsplashFavorites) ? (raw.unsplashFavorites as ProfileSeed['unsplashFavorites']) : undefined,
