@@ -632,8 +632,11 @@ body {
     var(--module-instance-tint, var(--bg-surface)) calc(var(--module-instance-opacity, var(--module-opacity, var(--module-glass-opacity))) * 100%),
     transparent
   );
-  backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));
+  /* Vite 8 的 LightningCSS 会把这两个属性视为同一声明并只保留后写项。
+     必须保持 vendor prefix 在前、标准属性在后，否则生产产物只剩
+     -webkit-backdrop-filter，Chromium 下 computed backdrop-filter 会变成 none。 */
   -webkit-backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));
+  backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -651,8 +654,8 @@ body {
    却仍然会让浏览器为每个模块建一个独立的合成层，白白吃 GPU 内存。
    这也是"不用这个功能的人零性能开销"的实现方式。 */
 :root[data-module-translucent='true'] .module-card {
-  backdrop-filter: blur(var(--module-blur, 8px));
   -webkit-backdrop-filter: blur(var(--module-blur, 8px));
+  backdrop-filter: blur(var(--module-blur, 8px));
 }
 
 /* 透明度较低时给卡片里的文字加一层淡描边，把字从花背景里托出来。
