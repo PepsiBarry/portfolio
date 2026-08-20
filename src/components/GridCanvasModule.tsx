@@ -53,6 +53,8 @@ interface GridCanvasModuleProps {
   /** 当前模块的玻璃外观覆盖值；不设置时继承全局默认。 */
   surfaceOpacity?: number
   surfaceBlur?: number
+  /** 玻璃底色的色相；只在 surfaceMode === 'glass' 时有视觉效果。 */
+  surfaceTint?: string
   /** 标签列表型小组件内联编辑后的完整标签序列。 */
   onWidgetChipsChange?: (chips: string[]) => void
   /** 外置编辑器当前选中的模块；只高亮，不改变访客模式的内容呈现 */
@@ -88,6 +90,7 @@ export default function GridCanvasModule({
   surfaceMode = 'transparent',
   surfaceOpacity,
   surfaceBlur,
+  surfaceTint,
   onWidgetChipsChange,
   isActiveEditor = false,
   isMultiSelected = false,
@@ -115,6 +118,7 @@ export default function GridCanvasModule({
       style={{
         '--module-instance-opacity': surfaceOpacity,
         '--module-instance-blur': surfaceBlur === undefined ? undefined : `${surfaceBlur}px`,
+        '--module-instance-tint': surfaceTint,
       } as CSSProperties}
       className={`content-module surface-${surfaceMode} group relative flex w-full flex-col ${
         fillHeight ? 'h-full' : ''

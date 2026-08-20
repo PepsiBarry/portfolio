@@ -613,9 +613,14 @@ body {
  * 更低的值，这里重复兜底反而是这次 bug 的根源。
  */
 .content-module.surface-glass {
+  /* 玻璃底色默认跟 --bg-surface（中性灰半透明），第二十九轮起支持逐模块
+     覆盖成任意色相：--module-instance-tint 有值时（GridCanvasModule/
+     SectionHeader 按 surfaceTint 字段写的内联变量）color-mix 的第一个
+     参数换成用户选的颜色，没设置就走 var() 的 fallback 链回落到原来的
+     中性玻璃，不需要新增第二条 CSS 规则。 */
   background-color: color-mix(
     in srgb,
-    var(--bg-surface) calc(var(--module-instance-opacity, var(--module-opacity, var(--module-glass-opacity))) * 100%),
+    var(--module-instance-tint, var(--bg-surface)) calc(var(--module-instance-opacity, var(--module-opacity, var(--module-glass-opacity))) * 100%),
     transparent
   );
   backdrop-filter: blur(var(--module-instance-blur, var(--module-blur, 8px)));

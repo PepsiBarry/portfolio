@@ -56,6 +56,10 @@ export interface LayoutModuleConfig {
   surfaceOpacity?: number
   /** 当前模块自己的玻璃模糊半径（px）；缺失时继承全局默认值。 */
   surfaceBlur?: number
+  /** 玻璃底色的色相（第二十九轮）；只在 surfaceMode === 'glass' 时有意义。
+   *  缺失时玻璃底色是中性灰（--bg-surface），设置后 color-mix 的第一个
+   *  参数换成这个颜色，做出"有色玻璃"效果。 */
+  surfaceTint?: string
 }
 
 /** 可移动的首页分区标题。它是布局资料，而不是 content.json 的个人内容。 */
@@ -71,6 +75,8 @@ export interface SectionHeaderLayout {
   surfaceMode?: ModuleSurfaceMode
   surfaceOpacity?: number
   surfaceBlur?: number
+  /** 玻璃底色的色相，语义同 LayoutModuleConfig.surfaceTint。 */
+  surfaceTint?: string
   /** 标题文字的固定颜色；不存在就跟随主题（同 CanvasElement.color 的
    *  "存在与否即用户是否显式指定过"这套约定）。 */
   textColor?: string
@@ -171,6 +177,7 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
       surfaceBlur: typeof item.surfaceBlur === 'number' && Number.isFinite(item.surfaceBlur)
         ? Math.min(20, Math.max(0, item.surfaceBlur))
         : undefined,
+      surfaceTint: typeof item.surfaceTint === 'string' && item.surfaceTint ? item.surfaceTint : undefined,
     }
   }
 
@@ -202,6 +209,7 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
         surfaceBlur: typeof item.surfaceBlur === 'number' && Number.isFinite(item.surfaceBlur)
           ? Math.min(20, Math.max(0, item.surfaceBlur))
           : undefined,
+        surfaceTint: typeof item.surfaceTint === 'string' && item.surfaceTint ? item.surfaceTint : undefined,
         textColor: typeof item.textColor === 'string' && item.textColor ? item.textColor : undefined,
       }
     })

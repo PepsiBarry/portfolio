@@ -40,6 +40,8 @@ interface SectionHeaderProps {
   surfaceMode?: ModuleSurfaceMode
   surfaceOpacity?: number
   surfaceBlur?: number
+  /** 玻璃底色的色相；只在 surfaceMode === 'glass' 时有视觉效果。 */
+  surfaceTint?: string
   /** 固定文字颜色；不传就跟随主题（text-ink-soft 令牌）。 */
   textColor?: string
   onTextColorChange?: (color: string | undefined) => void
@@ -59,6 +61,7 @@ export default function SectionHeader({
   surfaceMode = 'transparent',
   surfaceOpacity,
   surfaceBlur,
+  surfaceTint,
   textColor,
   onTextColorChange,
   isAppearanceSelectionMode = false,
@@ -86,6 +89,7 @@ export default function SectionHeader({
       style={{
         '--module-instance-opacity': surfaceOpacity,
         '--module-instance-blur': surfaceBlur === undefined ? undefined : `${surfaceBlur}px`,
+        '--module-instance-tint': surfaceTint,
       } as CSSProperties}
       className={`content-module surface-${surfaceMode} relative flex h-full w-full items-center justify-between gap-2 rounded px-2 ${
         isAppearanceSelectionMode ? 'cursor-pointer outline outline-1 outline-dashed outline-offset-2 outline-line-strong' : ''

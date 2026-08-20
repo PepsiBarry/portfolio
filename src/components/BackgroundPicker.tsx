@@ -64,6 +64,13 @@ interface BackgroundPickerProps {
   onToggleModuleSelectionMode: () => void
   onClearModuleSelection: () => void
   onApplySelectedSurfaceMode: (mode: 'glass' | 'transparent') => void
+  /** 玻璃变色控件是否可用：要求当前命中的第一个选中目标已经是 glass 模式。 */
+  isGlassTintEnabled: boolean
+  /** 当前命中目标的玻璃色相；undefined 表示跟随主题的中性玻璃。 */
+  glassTint: string | undefined
+  onGlassTintChange: (tint: string | undefined) => void
+  /** 批量把所选模块/标题栏的文字颜色统一设成一个值；undefined 是批量恢复跟随主题。 */
+  onApplyBatchTextColor: (color: string | undefined) => void
   /** 壁纸收藏（App 持有），透传给 UnsplashPanel */
   favorites: UnsplashFavorite[]
   onToggleFavorite: (photo: UnsplashPhoto) => void
@@ -84,6 +91,10 @@ export default function BackgroundPicker({
   onToggleModuleSelectionMode,
   onClearModuleSelection,
   onApplySelectedSurfaceMode,
+  isGlassTintEnabled,
+  glassTint,
+  onGlassTintChange,
+  onApplyBatchTextColor,
   favorites,
   onToggleFavorite,
   onRemoveFavorite,
@@ -272,10 +283,65 @@ export default function BackgroundPicker({
         </label>
         <p className="text-[11px] leading-relaxed text-ink-muted">
           {selectedModuleCount > 0
-            ? `滑块会统一写入当前选中的 ${selectedModuleCount} 个模块；先点“应用毛玻璃”即可立即看到效果。`
+            ? `滑块会统一写入当前选中的 ${selectedModuleCount} 个模块，并自动开启毛玻璃、实时生效。`
             : '未选择模块时，这两个值是以后应用毛玻璃时使用的默认值。'}
           当前主题下最低只能调到 {Math.round(opacityFloor * 100)}%，文字和边框始终不透明。
         </p>
+        {/* 玻璃变色：只在选中目标已经是玻璃模式时可用——改一块不透明背景的
+            色相看不出任何效果，容易让用户以为控件坏了，不如干脆禁用+提示。
+            跟不透明度/模糊那两根滑杆不同，这个控件**不会**顺带把目标转成
+            glass（见 App.tsx handleGlassTintChange 的注释）。 */}
+        <label className={`flex items-center gap-2 text-xs ${isGlassTintEnabled ? 'text-ink-soft' : 'text-ink-muted'}`}>
+          <span className="flex-none">玻璃背景色</span>
+          <input
+            type="color"
+            disabled={!isGlassTintEnabled}
+            value={glassTint ?? '#8896ab'}
+            onChange={(e) => onGlassTintChange(e.target.value)}
+            className="h-7 w-10 cursor-pointer rounded border border-line bg-surface p-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+            title={isGlassTintEnabled ? '给玻璃底色指定一个色相，不再局限于中性灰半透明' : '先开启毛玻璃才能调玻璃颜色'}
+          />
+          {isGlassTintEnabled && glassTint && (
+            <button
+              type="button"
+              onClick={() => onGlassTintChange(undefined)}
+              className="rounded border border-line px-2 py-1 text-[11px] text-ink-soft hover:bg-elevated"
+            >
+              ↺ 中性玻璃
+            </button>
+          )}
+          {!isGlassTintEnabled && <span className="text-[11px]">先开启毛玻璃</span>}
+        </label>
+        {/* 批量统一调色：跟"应用毛玻璃/设为透明"同一批选中目标、同一种
+            "点一下立即应用到全部所选"的交互，不另建选择流程。只改文字色——
+            玻璃底色的批量设置就是上面那个"玻璃背景色"控件本身（它已经是
+            批量写入所有选中目标了），这里不重复一个入口。 */}
+        <label className={`flex items-center gap-2 text-xs ${selectedModuleCount > 0 ? 'text-ink-soft' : 'text-ink-muted'}`}>
+          <span className="flex-none">批量文字色</span>
+          <input
+            type="color"
+            disabled={selectedModuleCount === 0}
+            defaultValue="#1f2937"
+            onChange={(e) => onApplyBatchTextColor(e.target.value)}
+            className="h-7 w-10 cursor-pointer rounded border border-line bg-surface p-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+            title={selectedModuleCount > 0 ? '把这个颜色应用到所选模块/标题栏的全部文字' : '先选择模块或标题栏'}
+          />
+          {selectedModuleCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onApplyBatchTextColor(undefined)}
+              className="rounded border border-line px-2 py-1 text-[11px] text-ink-soft hover:bg-elevated"
+            >
+              ↺ 全部跟随主题
+            </button>
+          )}
+          {selectedModuleCount === 0 && <span className="text-[11px]">先选择模块</span>}
+        </label>
+        {selectedModuleCount > 0 && (
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            批量文字色只对已经保存过内容（不是仍在用模板默认内容）的模块生效；标题栏不受此限制。
+          </p>
+        )}
       </div>
 
       {tab === 'color' && (

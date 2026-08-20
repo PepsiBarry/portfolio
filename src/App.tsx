@@ -620,6 +620,9 @@ function App() {
         blur: firstGlassTarget.surfaceBlur ?? moduleAppearance.blur,
       }
     : moduleAppearance
+  /** 玻璃变色控件是否可用：至少选中一个目标，且它当前已经是玻璃模式。 */
+  const isGlassTintEnabled = firstGlassTarget?.surfaceMode === 'glass'
+  const glassTint = firstGlassTarget?.surfaceTint
 
   /**
    * 壁纸收藏。两个来源做并集：localStorage（本机随手收的）+ profile.json
@@ -1099,6 +1102,71 @@ function App() {
     ))
   }
 
+  /**
+   * 玻璃底色变色（第二十九轮）。跟不透明度/模糊滑杆是同一套目标写入机制，
+   * 但**不会**像那两个一样顺带把 surfaceMode 转成 glass——玻璃变色这个
+   * 功能本身要求"已经是玻璃"才有意义（改一个不透明背景的色相看不出
+   * 任何效果，跟直接改文字颜色混在一起会让用户搞不清自己在调什么），
+   * UI 侧（BackgroundPicker）按 `firstGlassTarget?.surfaceMode === 'glass'`
+   * 禁用这个控件、给出"先开启毛玻璃"的提示，这里再补一道防线：调用方
+   * 传进来时如果目标还不是 glass，直接跳过不写。
+   */
+  const handleGlassTintChange = (tint: string | undefined) => {
+    if (glassTargetIds.size === 0) return
+    setLayoutModules((previous) => previous.map((module) =>
+      glassTargetIds.has(module.moduleId) && module.surfaceMode === 'glass'
+        ? { ...module, surfaceTint: tint }
+        : module,
+    ))
+    setSectionHeaders((previous) => previous.map((header) =>
+      glassTargetIds.has(header.id) && header.surfaceMode === 'glass'
+        ? { ...header, surfaceTint: tint }
+        : header,
+    ))
+  }
+
+  /**
+   * 批量统一文字色（第二十九轮）："选择模块"面板里新增的批量调色入口，
+   * 跟"应用毛玻璃/设为透明"是同一批选中目标、同一次点击立即生效，不
+   * 另建选择流程。对模块：把该模块 canvasElements 里所有文字元素的
+   * `color` 字段统一改写；只对**已经保存过内容**（canvasElements 不是
+   * null）的模块生效——还在用模板默认内容、从没打开保存过的模块没有
+   * 素材可以批量改，这类模块本来数量就少（新建的模块），需要改的话
+   * 打开一次它自己的编辑器、单独调色即可。对标题栏：直接写 textColor，
+   * 这条没有上面的限制，标题栏的文字颜色本来就是单独一个字段。
+   * color 传 undefined 时是"批量恢复跟随主题"，跟单个文字元素的
+   * "跟随主题"重置按钮是同一个语义。
+   */
+  const applyBatchTextColor = (color: string | undefined) => {
+    if (glassTargetIds.size === 0) return
+    const recolor = (elements: CanvasElement[] | null): CanvasElement[] | null =>
+      elements === null ? null : elements.map((element) => element.type === 'text' ? { ...element, color } : element)
+
+    const targetModules = layoutModules.filter((module) => glassTargetIds.has(module.moduleId))
+    if (targetModules.some((module) => module.contentKind === 'profile')) {
+      setProfileData((previous) => ({ ...previous, canvasElements: recolor(previous.canvasElements) }))
+    }
+    const contentTargets = targetModules.filter((module) => module.contentKind !== 'profile')
+    if (contentTargets.length > 0) {
+      setContentData((previous) => {
+        let next = previous
+        contentTargets.forEach((module) => {
+          const key = contentListKey(module.contentKind as Exclude<ContentKind, 'profile'>)
+          next = {
+            ...next,
+            [key]: next[key].map((item) =>
+              item.id === module.refId ? { ...item, canvasElements: recolor(item.canvasElements) } : item,
+            ),
+          }
+        })
+        return next
+      })
+    }
+    setSectionHeaders((previous) => previous.map((header) =>
+      glassTargetIds.has(header.id) ? { ...header, textColor: color } : header,
+    ))
+  }
+
   /** 兴趣/坐标类小组件在画布内提交的一组胶囊，按各自原本的数据分隔规则存回 oneLiner。 */
   const handleWidgetChipsChange = (module: LayoutModuleConfig, chips: string[]) => {
     if (module.contentKind !== 'widget' || (module.templateId !== 'interests' && module.templateId !== 'location')) return
@@ -1496,6 +1564,10 @@ function App() {
                     onToggleModuleSelectionMode={toggleGlassSelectionMode}
                     onClearModuleSelection={() => setGlassTargetIds(new Set())}
                     onApplySelectedSurfaceMode={applySurfaceModeToGlassTargets}
+                    isGlassTintEnabled={isGlassTintEnabled}
+                    glassTint={glassTint}
+                    onGlassTintChange={handleGlassTintChange}
+                    onApplyBatchTextColor={applyBatchTextColor}
                     favorites={favorites}
                     onToggleFavorite={handleToggleFavorite}
                     onRemoveFavorite={(id) => commitFavorites(favorites.filter((f) => f.id !== id))}
@@ -1689,6 +1761,7 @@ function App() {
                   surfaceMode={mod.surfaceMode}
                   surfaceOpacity={mod.surfaceOpacity}
                   surfaceBlur={mod.surfaceBlur}
+                  surfaceTint={mod.surfaceTint}
                   onWidgetChipsChange={(chips) => handleWidgetChipsChange(mod, chips)}
                   onSave={(elements) => handleModuleSave(mod, elements)}
                   isEditMode={isEditMode}
@@ -1762,6 +1835,7 @@ function App() {
                   surfaceMode={mod.surfaceMode}
                   surfaceOpacity={mod.surfaceOpacity}
                   surfaceBlur={mod.surfaceBlur}
+                  surfaceTint={mod.surfaceTint}
                   onWidgetChipsChange={(chips) => handleWidgetChipsChange(mod, chips)}
                   onSave={(elements) => handleModuleSave(mod, elements)}
                   isEditMode={isEditMode}
@@ -1794,6 +1868,7 @@ function App() {
                   surfaceMode={header.surfaceMode}
                   surfaceOpacity={header.surfaceOpacity}
                   surfaceBlur={header.surfaceBlur}
+                  surfaceTint={header.surfaceTint}
                   textColor={header.textColor}
                   onTextColorChange={(textColor) => setSectionHeaders((previous) => previous.map((item) => item.id === header.id ? { ...item, textColor } : item))}
                   isAppearanceSelectionMode={isGlassSelectionMode}

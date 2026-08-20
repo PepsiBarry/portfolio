@@ -37,6 +37,43 @@
 `background-color` alpha 0.8、`backdrop-filter: blur(8px)`。
 `npm run build`/`npm run lint` 通过。
 
+## 二、调色能力扩容，整合进"更换背景"面板（已完成）
+
+**新数据字段**：`LayoutModuleConfig`/`SectionHeaderLayout` 都新增
+`surfaceTint?: string`（十六进制颜色，只在 `surfaceMode === 'glass'`
+时有意义），走 `configSchema.ts` 同一套"存在即用户显式指定过"的
+校验/normalize 逻辑。
+
+**玻璃背景变色**：`index.css` 的 `.content-module.surface-glass` 规则
+从固定读 `var(--bg-surface)` 改成 `var(--module-instance-tint,
+var(--bg-surface))`——有色相覆盖就用它做 `color-mix` 的底色，没有就
+回落到原来的中性玻璃，只改了一行，没有新增 CSS 规则。UI 侧按
+`firstGlassTarget?.surfaceMode === 'glass'` 禁用/启用这个颜色选择器，
+未启用时显示"先开启毛玻璃"提示，符合要求；**这个控件本身不会像
+不透明度/模糊滑杆那样自动把目标转成 glass**——一是复用同一套 UI 状态
+判断更简单，二是"改一个不透明背景的色相"本身就看不出效果，直接改
+文字颜色控制会更符合直觉，索性要求前置条件，不做静默转换。
+
+**批量统一调色**：跟"选择模块"是同一批目标（`glassTargetIds`）、同一次
+点击立即生效，没有新建选择流程：
+- 玻璃底色的批量设置就是上面那个"玻璃背景色"控件本身（它已经批量写入
+  所有选中目标，不需要重复一个入口）。
+- 新增"批量文字色"：把所选模块 `canvasElements` 里所有**文字类型**
+  元素的 `color` 字段统一改写，标题栏则直接写 `textColor`。限制：只对
+  已经保存过内容（`canvasElements` 不是 `null`）的模块生效——还在用
+  模板默认内容、从没打开保存过的模块没有素材数组可以批量改，这类模块
+  数量本来就少，需要的话单独打开调一次即可，没有为这个边界情况新增
+  "materialize 模板默认值"的机制（评估过，成本明显不值）。两个批量色
+  控件都带"↺ 恢复默认/跟随主题"的重置按钮，语义跟单个文字元素的
+  重置按钮一致。
+
+**验证**：选中 2 个模块 → 应用毛玻璃 → 设置玻璃色为玫红 `#e11d48`，
+读取 `computed style` 确认两个模块的 `background-color` 同步变成
+玫红调；设置批量文字色为琥珀黄 `#fbbf24`，读取草稿确认两个模块全部
+文字元素的 `color` 同步更新，截图确认视觉效果（玫红玻璃卡片配黄字，
+一眼可辨）；点击两个"↺"重置按钮，确认分别正确清空 `surfaceTint` 和
+全部文字 `color`。`npm run build`/`npm run lint` 均通过。
+
 ---
 
 # 第二十八次会话总结 —— 设计系统改造：项目卡片毛玻璃 / 标题栏样式 / 胶囊流式布局 / 三种外观风格
