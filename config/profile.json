@@ -1,6 +1,6 @@
 {
   "name": "赵柏闻",
-  "siteTitle": "赵柏闻 的作品集",
+  "siteTitle": "Welcome to Baiwen Zhao's Website ：）",
   "englishName": "BAIWEN ZHAO",
   "positioning": "技术背景扎实的产品/项目型人才",
   "avatar": "",
@@ -11,19 +11,44 @@
     "linkedin": ""
   },
   "background": {
-    "type": "theme",
-    "value": ""
+    "type": "unsplash",
+    "value": "https://images.unsplash.com/photo-1510583215909-8c1ea58e8917?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMDMwNDExfDB8MXxzZWFyY2h8MTl8fCVFOSU5QiVBQSVFNSVCMSVCMSVFOSVCQiU5MSVFNSVBNCU5Q3xlbnwwfHx8fDE3ODcyNDY0MTV8MA&ixlib=rb-4.1.0&q=80&w=1080",
+    "unsplash": {
+      "id": "r5PJYZsm3-0",
+      "rawUrl": "https://images.unsplash.com/photo-1510583215909-8c1ea58e8917?ixid=M3wxMDMwNDExfDB8MXxzZWFyY2h8MTl8fCVFOSU5QiVBQSVFNSVCMSVCMSVFOSVCQiU5MSVFNSVBNCU5Q3xlbnwwfHx8fDE3ODcyNDY0MTV8MA&ixlib=rb-4.1.0",
+      "thumbUrl": "https://images.unsplash.com/photo-1510583215909-8c1ea58e8917?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMDMwNDExfDB8MXxzZWFyY2h8MTl8fCVFOSU5QiVBQSVFNSVCMSVCMSVFOSVCQiU5MSVFNSVBNCU5Q3xlbnwwfHx8fDE3ODcyNDY0MTV8MA&ixlib=rb-4.1.0&q=80&w=200",
+      "photographerName": "Ash Edmonds",
+      "photographerUrl": "https://unsplash.com/@badashphotos",
+      "alt": "low-angle photo of mountain covered snow"
+    }
   },
   "icpLicense": "湘ICP备2026035238号",
   "policeLicense": "",
+  "titleStyle": {
+    "fontSize": 3,
+    "fontFamily": "ma-shan-zheng",
+    "color": "#92bb7c",
+    "gradientFrom": "#2eff62",
+    "gradientTo": "#ad909e"
+  },
+  "unsplashFavorites": [],
   "degree": {
     "levelLabel": "一等荣誉学位",
     "overallLabel": "Overall 76.32%",
     "tooltip": "First Class Honours，英国本科学位最高等级，相当于绩点体系里的顶尖水平（通常对应 GPA 3.7+ 或年级前 10% 左右）。",
     "scoreHistory": [
-      { "year": "2023/24", "percentage": 54.0 },
-      { "year": "2024/25", "percentage": 71.3 },
-      { "year": "2025/26", "percentage": 77.2 }
+      {
+        "year": "2023/24",
+        "percentage": 54
+      },
+      {
+        "year": "2024/25",
+        "percentage": 71.3
+      },
+      {
+        "year": "2025/26",
+        "percentage": 77.2
+      }
     ],
     "honoursThreshold": 70,
     "thresholdLabel": "一等学位线",
@@ -33,37 +58,170 @@
       {
         "year": "2023/24",
         "courses": [
-          { "nameZh": "中级英语(联合培养课程)", "nameEn": "Intermediate English for Franchised Programmes", "score": 50 },
-          { "nameZh": "电子工程实践", "nameEn": "Electronic Engineering Practice", "score": 54 },
-          { "nameZh": "工程数学", "nameEn": "Engineering Mathematics", "score": 43 },
-          { "nameZh": "模拟电子技术", "nameEn": "Analogue Electronics", "score": 44 },
-          { "nameZh": "数字电子技术", "nameEn": "Digital Electronics", "score": 60 },
-          { "nameZh": "软件开发 1", "nameEn": "Software Development 1", "score": 73 }
+          {
+            "nameZh": "中级英语(联合培养课程)",
+            "nameEn": "Intermediate English for Franchised Programmes",
+            "score": 50
+          },
+          {
+            "nameZh": "电子工程实践",
+            "nameEn": "Electronic Engineering Practice",
+            "score": 54
+          },
+          {
+            "nameZh": "工程数学",
+            "nameEn": "Engineering Mathematics",
+            "score": 43
+          },
+          {
+            "nameZh": "模拟电子技术",
+            "nameEn": "Analogue Electronics",
+            "score": 44
+          },
+          {
+            "nameZh": "数字电子技术",
+            "nameEn": "Digital Electronics",
+            "score": 60
+          },
+          {
+            "nameZh": "软件开发 1",
+            "nameEn": "Software Development 1",
+            "score": 73
+          }
         ]
       },
       {
         "year": "2024/25",
         "courses": [
-          { "nameZh": "中高级英语(联合培养课程)", "nameEn": "Upper-Intermediate English for Franchised Programmes", "score": 56 },
-          { "nameZh": "数据通信", "nameEn": "Data Communications", "score": 73 },
-          { "nameZh": "信号与系统", "nameEn": "Signals and Systems", "score": 52 },
-          { "nameZh": "电子系统应用", "nameEn": "Electronic System Applications", "score": 94 },
-          { "nameZh": "电子系统", "nameEn": "Electronic Systems", "score": 70 },
-          { "nameZh": "数字系统", "nameEn": "Digital Systems", "score": 83 }
+          {
+            "nameZh": "中高级英语(联合培养课程)",
+            "nameEn": "Upper-Intermediate English for Franchised Programmes",
+            "score": 56
+          },
+          {
+            "nameZh": "数据通信",
+            "nameEn": "Data Communications",
+            "score": 73
+          },
+          {
+            "nameZh": "信号与系统",
+            "nameEn": "Signals and Systems",
+            "score": 52
+          },
+          {
+            "nameZh": "电子系统应用",
+            "nameEn": "Electronic System Applications",
+            "score": 94
+          },
+          {
+            "nameZh": "电子系统",
+            "nameEn": "Electronic Systems",
+            "score": 70
+          },
+          {
+            "nameZh": "数字系统",
+            "nameEn": "Digital Systems",
+            "score": 83
+          }
         ]
       },
       {
         "year": "2025/26",
         "courses": [
-          { "nameZh": "软件开发 2", "nameEn": "Software Development 2", "score": 88 },
-          { "nameZh": "计算机视觉", "nameEn": "Computer Vision", "score": 78 },
-          { "nameZh": "微控制器系统", "nameEn": "Microcontroller Systems", "score": 76 },
-          { "nameZh": "机器智能", "nameEn": "Machine Intelligence", "score": 67 },
-          { "nameZh": "毕业设计", "nameEn": "Project", "score": 78 },
-          { "nameZh": "工程职业素养", "nameEn": "Engineering Professionalism", "score": 74 }
+          {
+            "nameZh": "软件开发 2",
+            "nameEn": "Software Development 2",
+            "score": 88
+          },
+          {
+            "nameZh": "计算机视觉",
+            "nameEn": "Computer Vision",
+            "score": 78
+          },
+          {
+            "nameZh": "微控制器系统",
+            "nameEn": "Microcontroller Systems",
+            "score": 76
+          },
+          {
+            "nameZh": "机器智能",
+            "nameEn": "Machine Intelligence",
+            "score": 67
+          },
+          {
+            "nameZh": "毕业设计",
+            "nameEn": "Project",
+            "score": 78
+          },
+          {
+            "nameZh": "工程职业素养",
+            "nameEn": "Engineering Professionalism",
+            "score": 74
+          }
         ]
       }
     ]
   },
-  "canvasElements": null
+  "canvasElements": [
+    {
+      "id": "text-cd550a91-b6d5-4d6e-a54a-dec84934c3c0",
+      "type": "text",
+      "rotation": 0,
+      "zIndex": 6,
+      "x": 20,
+      "y": 16,
+      "width": 260,
+      "height": 36,
+      "content": "赵柏闻得到",
+      "fontSize": 24
+    },
+    {
+      "id": "text-e98a85cf-89f7-449c-946a-66b9ed3ae8ae",
+      "type": "text",
+      "rotation": 0,
+      "zIndex": 2,
+      "x": 20,
+      "y": 54,
+      "width": 260,
+      "height": 20,
+      "content": "BAIWEN ZHAO",
+      "fontSize": 12
+    },
+    {
+      "id": "image-9f0e5b70-8cf3-4ef8-90a7-7b1e7949cf2a",
+      "type": "image",
+      "rotation": 0,
+      "zIndex": 3,
+      "x": 300,
+      "y": 16,
+      "width": 120,
+      "height": 120,
+      "content": "placeholder-image",
+      "lockAspectRatio": true
+    },
+    {
+      "id": "text-6fe07571-ec15-4877-9e2d-86b85f1891d7",
+      "type": "text",
+      "rotation": 0,
+      "zIndex": 4,
+      "x": 20,
+      "y": 82,
+      "width": 270,
+      "height": 36,
+      "content": "技术背景扎实的产品/项目型人才",
+      "fontSize": 14
+    },
+    {
+      "id": "text-d38a5973-ad1f-4f38-ba19-11185cc01bb8",
+      "type": "text",
+      "rotation": 0,
+      "zIndex": 7,
+      "x": 20,
+      "y": 126,
+      "width": 400,
+      "height": 114,
+      "content": "位置：长沙\n邮箱：\nGitHub：\nLinkedIn：",
+      "fontSize": 12
+    }
+  ]
 }

@@ -5,52 +5,368 @@
       "title": "种草机",
       "oneLiner": "AI 玩具营销内容生成 SaaS 平台",
       "role": "独立主导产品设计与全栈开发",
-      "techStack": ["Vue3", "Node.js", "PostgreSQL"],
+      "techStack": [
+        "Vue3",
+        "Node.js",
+        "PostgreSQL"
+      ],
       "highlight": "批量生成、历史记录、ZIP 导出、管理后台一体化",
       "period": "",
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "text-d3523b13-284c-4203-b60d-9221a1fb8d20",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 280,
+          "height": 32,
+          "content": "种草机",
+          "fontSize": 20
+        },
+        {
+          "id": "image-0c6a256a-b348-40e8-97db-2d2fda2939d0",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 310,
+          "y": 14,
+          "width": 110,
+          "height": 110,
+          "content": "placeholder-image",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-67690907-4142-4239-8c8d-9ac7216fcd6f",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 20,
+          "y": 52,
+          "width": 280,
+          "height": 36,
+          "content": "AI 玩具营销内容生成 SaaS 平台",
+          "fontSize": 13
+        },
+        {
+          "id": "text-cfb2f6ea-b6dd-459f-8902-c6bccc871c19",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 20,
+          "y": 132,
+          "width": 400,
+          "height": 32,
+          "content": "Vue3 / Node.js / PostgreSQL",
+          "fontSize": 12
+        },
+        {
+          "id": "text-348efc36-fd99-4265-bed5-e5fa4a98c034",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 170,
+          "width": 400,
+          "height": 70,
+          "content": "批量生成、历史记录、ZIP 导出、管理后台一体化",
+          "fontSize": 12
+        },
+        {
+          "id": "project-1:detail-link",
+          "type": "text",
+          "x": 268,
+          "y": 226,
+          "width": 158,
+          "height": 24,
+          "rotation": 0,
+          "content": "查看项目详情 →",
+          "fontSize": 13,
+          "backgroundColor": "chip-cta",
+          "cornerRadius": 8,
+          "linkHref": "/projects/zhongcaoji",
+          "zIndex": 6
+        }
+      ]
     },
     {
       "id": "project-ros2-warehouse-robot",
       "title": "ROS2 仓储机器人",
       "oneLiner": "本科毕业设计",
       "role": "独立完成",
-      "techStack": ["ROS2"],
+      "techStack": [
+        "ROS2"
+      ],
       "highlight": "300 次测试 96.7% 成功率",
       "period": "",
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "text-7d09dd08-d421-4759-9d20-f66b0440abb8",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 280,
+          "height": 32,
+          "content": "ROS2 仓储机器人",
+          "fontSize": 20
+        },
+        {
+          "id": "image-c7370252-c533-4da7-88eb-909cbb32cc10",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 330,
+          "y": 14,
+          "width": 90,
+          "height": 90,
+          "content": "placeholder-image",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-33a71735-6346-43b0-a0a5-3520284cb8fa",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 20,
+          "y": 52,
+          "width": 280,
+          "height": 36,
+          "content": "本科毕业设计",
+          "fontSize": 13
+        },
+        {
+          "id": "text-49cdc10e-c381-4f8b-a260-c079e23c31ff",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 20,
+          "y": 132,
+          "width": 400,
+          "height": 32,
+          "content": "ROS2",
+          "fontSize": 12
+        },
+        {
+          "id": "text-40862cd2-db22-4c85-9bbd-7434ee8d2dc9",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 170,
+          "width": 400,
+          "height": 70,
+          "content": "300 次测试 96.7% 成功率",
+          "fontSize": 12
+        },
+        {
+          "id": "project-2:detail-link",
+          "type": "text",
+          "x": 268,
+          "y": 226,
+          "width": 158,
+          "height": 24,
+          "rotation": 0,
+          "content": "查看项目详情 →",
+          "fontSize": 13,
+          "backgroundColor": "chip-cta",
+          "cornerRadius": 8,
+          "linkHref": "/projects/ros2-warehouse",
+          "zIndex": 6
+        }
+      ]
     },
     {
       "id": "project-stm32-outdoor-security",
       "title": "STM32 户外安全系统",
       "oneLiner": "嵌入式物联网项目",
       "role": "独立完成",
-      "techStack": ["STM32", "IoT"],
+      "techStack": [
+        "STM32",
+        "IoT"
+      ],
       "highlight": "课程评分 94/100",
       "period": "",
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "text-518ba3dd-4ca9-44f0-b303-9b7d750bd9bf",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 280,
+          "height": 32,
+          "content": "STM32 户外安全系统",
+          "fontSize": 20
+        },
+        {
+          "id": "image-3cfa1a55-29fd-42e3-b09d-68628346393b",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 310,
+          "y": 14,
+          "width": 110,
+          "height": 110,
+          "content": "placeholder-image",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-41c56808-66f7-43e0-96a2-13c621d9f798",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 20,
+          "y": 52,
+          "width": 280,
+          "height": 36,
+          "content": "嵌入式物联网项目",
+          "fontSize": 13
+        },
+        {
+          "id": "text-97c5cb08-52e0-45df-bd74-a31f5b3d584c",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 20,
+          "y": 132,
+          "width": 400,
+          "height": 32,
+          "content": "STM32 / IoT",
+          "fontSize": 12
+        },
+        {
+          "id": "text-aa853ff9-088b-404f-a4aa-aa6aa78d3ce5",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 170,
+          "width": 400,
+          "height": 70,
+          "content": "课程评分 94/100",
+          "fontSize": 12
+        },
+        {
+          "id": "project-3:detail-link",
+          "type": "text",
+          "x": 268,
+          "y": 226,
+          "width": 158,
+          "height": 24,
+          "rotation": 0,
+          "content": "查看项目详情 →",
+          "fontSize": 13,
+          "backgroundColor": "chip-cta",
+          "cornerRadius": 8,
+          "linkHref": "/projects/stm32-outdoor",
+          "zIndex": 6
+        }
+      ]
     },
     {
       "id": "project-csharp-test-data-analysis",
       "title": "C# 测试数据分析系统",
       "oneLiner": "上位机开发",
       "role": "独立完成",
-      "techStack": ["C#", "WinForms"],
+      "techStack": [
+        "C#",
+        "WinForms"
+      ],
       "highlight": "",
       "period": "",
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "text-bab5fa94-d70a-4ac7-b680-b021bf769530",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 280,
+          "height": 32,
+          "content": "C# 测试数据分析系统",
+          "fontSize": 20
+        },
+        {
+          "id": "image-a252a76d-0c75-4534-a891-2815da6f9bd9",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 330,
+          "y": 14,
+          "width": 90,
+          "height": 90,
+          "content": "placeholder-image",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-782c771a-0ec5-4708-90bf-888f853b5e5c",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 20,
+          "y": 52,
+          "width": 280,
+          "height": 36,
+          "content": "上位机开发",
+          "fontSize": 13
+        },
+        {
+          "id": "text-c0e3403d-12e3-4e4e-9961-eeddc3a3d51d",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 20,
+          "y": 132,
+          "width": 400,
+          "height": 32,
+          "content": "C# / WinForms",
+          "fontSize": 12
+        },
+        {
+          "id": "text-8fcae05c-bfa0-4867-bc21-a2be4797ddd5",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 170,
+          "width": 400,
+          "height": 70,
+          "content": "",
+          "fontSize": 12
+        },
+        {
+          "id": "project-4:detail-link",
+          "type": "text",
+          "x": 268,
+          "y": 226,
+          "width": 158,
+          "height": 24,
+          "rotation": 0,
+          "content": "查看项目详情 →",
+          "fontSize": 13,
+          "backgroundColor": "chip-cta",
+          "cornerRadius": 8,
+          "linkHref": "/projects/csharp-setb",
+          "zIndex": 6
+        }
+      ]
     }
   ],
   "education": [
@@ -65,7 +381,96 @@
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "image-7338fd84-1d0c-41ea-bfc7-31acb68723dd",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 56,
+          "height": 56,
+          "content": "placeholder-image",
+          "imageShape": "circle",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-ef12e5f5-9739-4068-8a73-7728bab00219",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 90,
+          "y": 14,
+          "width": 330,
+          "height": 30,
+          "content": "北京理工大学 × University of Lancashire 2+1 联合培养项目",
+          "fontSize": 16
+        },
+        {
+          "id": "text-3ef10c0b-a074-4265-a7e9-2ed620848494",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 90,
+          "y": 46,
+          "width": 160,
+          "height": 18,
+          "content": "2022 - 2026",
+          "fontSize": 11
+        },
+        {
+          "id": "text-9c0ab8b0-34b2-4f30-a2de-4257f9a7c28d",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 90,
+          "y": 66,
+          "width": 330,
+          "height": 22,
+          "content": "BEng (Hons) Electronic Engineering，一等学位前 3%",
+          "fontSize": 12
+        },
+        {
+          "id": "text-d05d0792-2e2f-4c77-ae7d-ac001b3ca6d7",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 86,
+          "width": 400,
+          "height": 32,
+          "content": "一等学位前 3%",
+          "fontSize": 12
+        },
+        {
+          "id": "text-2a85dbef-b8fb-47ce-9003-41d3b0ae8235",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 6,
+          "x": 20,
+          "y": 122,
+          "width": 400,
+          "height": 118,
+          "content": "",
+          "fontSize": 11
+        },
+        {
+          "id": "education-1:detail-link",
+          "type": "text",
+          "x": 268,
+          "y": 226,
+          "width": 158,
+          "height": 24,
+          "rotation": 0,
+          "content": "查看成绩详情 →",
+          "fontSize": 13,
+          "backgroundColor": "chip-cta",
+          "cornerRadius": 8,
+          "linkHref": "/grades",
+          "zIndex": 7
+        }
+      ]
     }
   ],
   "experience": [
@@ -80,7 +485,69 @@
       "description": "",
       "links": {},
       "image": "",
-      "canvasElements": null
+      "canvasElements": [
+        {
+          "id": "image-08d03ec9-b922-4d95-a50c-108c450d494a",
+          "type": "image",
+          "rotation": 0,
+          "zIndex": 1,
+          "x": 20,
+          "y": 14,
+          "width": 56,
+          "height": 56,
+          "content": "placeholder-image",
+          "imageShape": "circle",
+          "lockAspectRatio": true
+        },
+        {
+          "id": "text-cf6ed41a-cb5a-4849-a5f8-a4fec30636fe",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 2,
+          "x": 90,
+          "y": 14,
+          "width": 330,
+          "height": 28,
+          "content": "景嘉微电子",
+          "fontSize": 16
+        },
+        {
+          "id": "text-103639db-dd8e-47db-82ee-40a1a8a08c3d",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 3,
+          "x": 90,
+          "y": 44,
+          "width": 160,
+          "height": 18,
+          "content": "",
+          "fontSize": 11
+        },
+        {
+          "id": "text-63ade6be-cdb3-4a54-b6b8-76afe2bee0ae",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 4,
+          "x": 90,
+          "y": 64,
+          "width": 330,
+          "height": 22,
+          "content": "GPU 内核驱动测试实习",
+          "fontSize": 12
+        },
+        {
+          "id": "text-6b332d55-95bb-42b3-b830-e4c2347ba79b",
+          "type": "text",
+          "rotation": 0,
+          "zIndex": 5,
+          "x": 20,
+          "y": 82,
+          "width": 400,
+          "height": 158,
+          "content": "",
+          "fontSize": 11
+        }
+      ]
     }
   ],
   "widgets": []

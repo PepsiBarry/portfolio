@@ -1,12 +1,96 @@
 {
-  "version": 2,
+  "version": 5,
   "modules": [
-    { "moduleId": "profile", "contentKind": "profile", "refId": null, "x": 0, "y": 0, "w": 5, "h": 9, "templateId": "compact" },
-    { "moduleId": "education-1", "contentKind": "education", "refId": "education-bit-uclan", "x": 6, "y": 1, "w": 6, "h": 9 },
-    { "moduleId": "project-1", "contentKind": "project", "refId": "project-zhongcaoji", "x": 6, "y": 11, "w": 6, "h": 9 },
-    { "moduleId": "project-2", "contentKind": "project", "refId": "project-ros2-warehouse-robot", "x": 12, "y": 11, "w": 6, "h": 9 },
-    { "moduleId": "project-3", "contentKind": "project", "refId": "project-stm32-outdoor-security", "x": 6, "y": 20, "w": 6, "h": 9 },
-    { "moduleId": "project-4", "contentKind": "project", "refId": "project-csharp-test-data-analysis", "x": 12, "y": 20, "w": 6, "h": 9 },
-    { "moduleId": "experience-1", "contentKind": "experience", "refId": "experience-jingjiawei", "x": 6, "y": 30, "w": 6, "h": 9 }
+    {
+      "moduleId": "profile",
+      "contentKind": "profile",
+      "refId": null,
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 7,
+      "templateId": "compact"
+    },
+    {
+      "moduleId": "education-1",
+      "contentKind": "education",
+      "refId": "education-bit-uclan",
+      "x": 6,
+      "y": 1,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "moduleId": "project-1",
+      "contentKind": "project",
+      "refId": "project-zhongcaoji",
+      "x": 6,
+      "y": 8,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "moduleId": "project-2",
+      "contentKind": "project",
+      "refId": "project-ros2-warehouse-robot",
+      "x": 12,
+      "y": 8,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "moduleId": "project-3",
+      "contentKind": "project",
+      "refId": "project-stm32-outdoor-security",
+      "x": 6,
+      "y": 14,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "moduleId": "project-4",
+      "contentKind": "project",
+      "refId": "project-csharp-test-data-analysis",
+      "x": 12,
+      "y": 14,
+      "w": 6,
+      "h": 6
+    },
+    {
+      "moduleId": "experience-1",
+      "contentKind": "experience",
+      "refId": "experience-jingjiawei",
+      "x": 6,
+      "y": 21,
+      "w": 6,
+      "h": 6
+    }
+  ],
+  "trash": [],
+  "sectionHeaders": [
+    {
+      "id": "section-education",
+      "label": "教育经历",
+      "x": 6,
+      "y": 0,
+      "w": 12,
+      "h": 1
+    },
+    {
+      "id": "section-project",
+      "label": "project",
+      "x": 6,
+      "y": 7,
+      "w": 12,
+      "h": 1
+    },
+    {
+      "id": "section-experience",
+      "label": "工作经历",
+      "x": 6,
+      "y": 20,
+      "w": 12,
+      "h": 1
+    }
   ]
 }
