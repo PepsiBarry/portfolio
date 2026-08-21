@@ -212,21 +212,38 @@ Tailwind 固定调色板 class——它们写死了亮色假设，dark 模式下
 `stage.draw()`——必须是 `draw()` 不能是 `batchDraw()`（后者只重画被标脏的
 图层，这条路径没标脏）。
 
-## 主题状态管理（已实现，第八次会话）
+## 主题状态管理（第三十一轮起：站点强制深色，无切换入口）
 
-三态 `'system' | 'light' | 'dark'`，默认 `'system'`，存在 localStorage
-（key `portfolio-theme`，见 `src/theme.ts`）。
+**站点整体锁死深色，不提供浅色/跟随系统选项**——之前这里是一套
+`'system' | 'light' | 'dark'` 三态偏好系统（localStorage 存偏好、
+`ThemeToggle` 三态循环按钮、`watchSystemTheme` 实时跟随系统变化），
+站主决定不再需要这个选择。`src/components/ThemeToggle.tsx` 已删除，
+访客页面和编辑模式工具栏都不再有深浅色切换按钮。
 
-- **存的是偏好，写到 DOM 上的是解析结果**：`<html data-theme>` 永远是
-  `light` / `dark` 之一，不会是 `system`。这样 CSS 只需要处理两种情况，
-  不用再写一遍 `prefers-color-scheme` 查询。
-- 偏好是 `system` 时监听 `matchMedia` 的 change 事件实时跟随；用户显式选了
-  light/dark 就不再受系统设置影响。
-- **防刷新闪烁**：`index.html` `<head>` 里有一段**同步内联**脚本，在 React
-  挂载前就把 `data-theme` 写上去。它必须内联 + 同步 + 早于 React，所以
-  没法 `import` `theme.ts`，逻辑是重复的——**改 `theme.ts` 里的 key /
-  属性名 / 默认值时，那段脚本要同步改**，两边注释里都写了这句话。
-- 切换入口在编辑模式工具栏和访客模式页面**都有**（深浅色不是编辑功能）。
+- `<html data-theme>` 永远是 `dark`：`index.html` `<head>` 里的同步内联
+  脚本直接一行 `document.documentElement.dataset.theme = 'dark'`，不再
+  读 localStorage、不再查 `prefers-color-scheme`——即使访客浏览器里还
+  留着切换入口下线前存的旧 `light` 值，也会被强制覆盖，不是"新访客
+  默认深色、老访客旧偏好还生效"这种半吊子锁定。
+- 这段内联脚本**仍然是必须的**，不是可以顺手删掉的历史包袱：
+  `data-theme` 属性要在 React 挂载前、首帧渲染前就写到 DOM 上，CSS 里
+  `:root[data-theme='dark']` 这套颜色令牌才有得选中，晚一步会让首帧
+  丢失所有颜色令牌值。
+- `src/theme.ts` 保留了下来（没有整个删除），是因为
+  `StylePresetToggle.tsx`（科技风/科技活力风的风格切换，见"颜色令牌
+  体系"一节）还在用它的 `applyTheme`/`resolveTheme`/
+  `readThemePreference`：这两个风格会各自强制一个深浅色基调，切回
+  简约风时需要"恢复成用户的深浅色偏好"——现在这个偏好永远是
+  `'dark'`，`readThemePreference()` 直接返回写死的值，不再有三态类型/
+  localStorage 读写那一整套。
+- **`index.css` 里浅色主题的颜色令牌定义没有被删除**，只是不再有入口
+  切换过去——纯代码清理层面的存量，不影响访客看到的效果，之后如果要
+  连带清掉这部分死 CSS，是另一件事。
+- 科技风（固定深色）/科技活力风（固定浅色）两个外观风格预设完全不受
+  这次改动影响：它们的深浅色绑定在 `data-style` 这条独立机制上（见
+  `src/stylePreset.ts` 的 `forcedThemeForStyle`），跟这次删掉的深浅色
+  切换开关没有交集——选科技活力风仍然会看到浅色基调的界面，这是风格
+  本身的固定调性，不是"深色锁定失效了"。
 
 ## 弹层布局规范（已实现，第八次会话）
 
