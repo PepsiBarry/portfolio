@@ -1093,14 +1093,15 @@ export default function CanvasModule({ moduleId, contentKind, seed, onSave, isEd
             </div>
           )}
           {isCalendarWidget && (
-            // 日历内容是固定的月视图网格，不会随容器变大而"有更多东西可画"——
-            // 之前直接把 stageSize（会被 fillHeight 撑到跟网格行高一样高）
-            // 整个传给它，网格画完之后底下多出来的高度就是纯空白。改成始终
-            // 按自己的设计尺寸（baseStageSize）绘制，再在可用空间里居中，
-            // 容器比内容高时空白被拆到上下两边（看起来是留白），不再是
-            // "内容画完、底下甩一块空白"。
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-              <CalendarWidget accentColor={widgetAccentColor} width={baseStageSize.width} height={baseStageSize.height} />
+            // 日历内容固定（月视图网格），不会随容器变大而"有更多东西可画"，
+            // 但容器比设计尺寸大时应该整体放大铺满，而不是维持原大小晾在
+            // 中间留白——CalendarWidget 内部把网格坐标钉死在设计尺寸的
+            // viewBox 里、只用外面这个 width/height 控制 <svg> 标签本身的
+            // 显示大小，靠 SVG 原生的 viewBox 缩放把整份日历（数字、格子、
+            // 今天圆点全部一起）等比放大铺满，不是"留白变多"也不是"只有
+            // 外框变大、内容还是那么小"。
+            <div className="pointer-events-none absolute left-0 top-0 z-10">
+              <CalendarWidget accentColor={widgetAccentColor} width={stageSize.width} height={stageSize.height} />
             </div>
           )}
           {isClockWidget && (

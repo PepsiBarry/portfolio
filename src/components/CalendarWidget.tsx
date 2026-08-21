@@ -25,7 +25,19 @@ interface CalendarWidgetProps {
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
 
-export default function CalendarWidget({ accentColor, width = 200, height = 170 }: CalendarWidgetProps) {
+/**
+ * 内部排版坐标系固定用这个尺寸算——数字、格子、今天圆点的相对位置和
+ * 比例都是按这个基准调的。`width`/`height` props 不再喂给这套坐标系，
+ * 只控制 `<svg>` 标签本身最终显示多大：`viewBox` 钉死在这个常量上，
+ * `width`/`height` 换成外层给的显示尺寸，两者不一致时 SVG 原生的
+ * viewBox 缩放（默认 `preserveAspectRatio="xMidYMid meet"`）会把整份
+ * 日历（数字、格子、圆点全部一起）等比放大铺满，不是只把外框拉大、
+ * 内容还是那么小地晾在中间（第三十一轮，"日历太小"反馈）。
+ */
+const DESIGN_WIDTH = 200
+const DESIGN_HEIGHT = 170
+
+export default function CalendarWidget({ accentColor, width = DESIGN_WIDTH, height = DESIGN_HEIGHT }: CalendarWidgetProps) {
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth()
@@ -35,12 +47,12 @@ export default function CalendarWidget({ accentColor, width = 200, height = 170 
   const daysInMonth = new Date(year, month + 1, 0).getDate()
 
   const margin = 10
-  const gridWidth = width - margin * 2
+  const gridWidth = DESIGN_WIDTH - margin * 2
   const cellW = gridWidth / 7
   const weekdayY = 40
   const gridTop = 52
   const rowCount = Math.ceil((firstWeekday + daysInMonth) / 7)
-  const cellH = Math.min(20, (height - gridTop - margin) / rowCount)
+  const cellH = Math.min(20, (DESIGN_HEIGHT - gridTop - margin) / rowCount)
 
   const accent = accentColor || 'var(--accent)'
   const accentText = accentColor ? '#ffffff' : 'var(--accent-text)'
@@ -53,7 +65,7 @@ export default function CalendarWidget({ accentColor, width = 200, height = 170 
 
   return (
     <svg
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 0 ${DESIGN_WIDTH} ${DESIGN_HEIGHT}`}
       role="img"
       aria-label={`日历：${year} 年 ${month + 1} 月，今天是 ${today} 日`}
       style={{ width, height }}
