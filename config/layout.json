@@ -9,7 +9,11 @@
       "y": 0,
       "w": 6,
       "h": 7,
-      "templateId": "compact"
+      "templateId": "compact",
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.4,
+      "surfaceBlur": 8,
+      "surfaceTint": "#000000"
     },
     {
       "moduleId": "education-1",
@@ -17,44 +21,64 @@
       "refId": "education-bit-uclan",
       "x": 6,
       "y": 1,
-      "w": 6,
-      "h": 6
+      "w": 12,
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
     },
     {
       "moduleId": "project-1",
       "contentKind": "project",
       "refId": "project-zhongcaoji",
-      "x": 6,
-      "y": 8,
+      "x": 12,
+      "y": 14,
       "w": 6,
-      "h": 6
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
     },
     {
       "moduleId": "project-2",
       "contentKind": "project",
       "refId": "project-ros2-warehouse-robot",
-      "x": 12,
+      "x": 6,
       "y": 8,
       "w": 6,
-      "h": 6
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
     },
     {
       "moduleId": "project-3",
       "contentKind": "project",
       "refId": "project-stm32-outdoor-security",
-      "x": 6,
-      "y": 14,
+      "x": 12,
+      "y": 8,
       "w": 6,
-      "h": 6
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
     },
     {
       "moduleId": "project-4",
       "contentKind": "project",
       "refId": "project-csharp-test-data-analysis",
-      "x": 12,
+      "x": 6,
       "y": 14,
       "w": 6,
-      "h": 6
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
     },
     {
       "moduleId": "experience-1",
@@ -62,11 +86,77 @@
       "refId": "experience-jingjiawei",
       "x": 6,
       "y": 21,
+      "w": 12,
+      "h": 6,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#050a0f"
+    },
+    {
+      "moduleId": "module-card-fd6673ae-b7e8-4b43-bfa8-582287727409",
+      "contentKind": "widget",
+      "refId": "widget-item-a3f59196-def4-46d3-944b-595949efc610",
+      "x": 3,
+      "y": 7,
+      "w": 3,
+      "h": 4,
+      "templateId": "clock",
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.5,
+      "surfaceBlur": 8
+    },
+    {
+      "moduleId": "module-card-69b9e628-2a13-4419-b2d8-846e844bf297",
+      "contentKind": "widget",
+      "refId": "widget-item-d3d136f8-78cf-4270-95e5-427ef3b98c3e",
+      "x": 0,
+      "y": 7,
+      "w": 3,
+      "h": 4,
+      "templateId": "interests",
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.5,
+      "surfaceBlur": 8
+    },
+    {
+      "moduleId": "module-card-21e53f34-305e-49e3-81b4-e0369715c329",
+      "contentKind": "widget",
+      "refId": "widget-item-9c6d6c4d-9cdf-45fa-b4c7-c136a2d908ef",
+      "x": 18,
+      "y": 0,
       "w": 6,
-      "h": 6
+      "h": 7,
+      "templateId": "calendar",
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.5,
+      "surfaceBlur": 8
     }
   ],
-  "trash": [],
+  "trash": [
+    {
+      "moduleId": "module-card-7c32f80b-b888-412b-92ce-5317245dd2a7",
+      "contentKind": "widget",
+      "refId": "widget-item-bd36aa31-7b9c-4e97-8c18-4ddebb731904",
+      "x": 21,
+      "y": 0,
+      "w": 3,
+      "h": 5,
+      "templateId": "timeline",
+      "surfaceMode": "transparent"
+    },
+    {
+      "moduleId": "module-card-2eed441a-3897-4fc7-a347-c4510443590c",
+      "contentKind": "widget",
+      "refId": "widget-item-a7f25ecb-eaea-4ebc-8b5b-1b2b060e657a",
+      "x": 0,
+      "y": 13,
+      "w": 6,
+      "h": 4,
+      "templateId": "interests",
+      "surfaceMode": "transparent"
+    }
+  ],
   "sectionHeaders": [
     {
       "id": "section-education",
@@ -74,15 +164,23 @@
       "x": 6,
       "y": 0,
       "w": 12,
-      "h": 1
+      "h": 1,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#002401"
     },
     {
       "id": "section-project",
-      "label": "project",
+      "label": "课程设计/项目",
       "x": 6,
       "y": 7,
       "w": 12,
-      "h": 1
+      "h": 1,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#002401"
     },
     {
       "id": "section-experience",
@@ -90,7 +188,11 @@
       "x": 6,
       "y": 20,
       "w": 12,
-      "h": 1
+      "h": 1,
+      "surfaceMode": "glass",
+      "surfaceOpacity": 0.65,
+      "surfaceBlur": 8,
+      "surfaceTint": "#002401"
     }
   ]
 }
