@@ -72,45 +72,18 @@
     />
 
     <!--
-      防止 dark 模式刷新时闪一下白屏（第四轮）。
+      站点强制深色（第三十一轮，不再提供浅色/跟随系统选项，见
+      src/theme.ts 顶部注释）——这段脚本原来要读 localStorage 里存的
+      三态偏好、按需查 prefers-color-scheme，现在直接写死 'dark'。
 
-      这段脚本必须满足三个条件，缺一不可：
-        1. 内联（不是外部文件）——外部文件要多一次网络往返，那段时间里
-           页面已经用默认的浅色画出来了，闪烁照样发生；
-        2. 同步（不带 defer/async）——必须在浏览器渲染第一帧之前跑完；
-        3. 在 React 挂载之前——所以放在 <head> 里而不是 <body> 末尾。
-
-      正因为这三条，它没法 import src/theme.ts，只能把那边的逻辑重写一遍。
-      **改这里的 key / 属性名 / 默认值，src/theme.ts 里要同步改。**
-
-      try/catch 是必须的：隐私模式下读 localStorage 会直接抛异常，不接住
-      的话整个页面在第一行脚本就挂了。
-
-      新访客默认深色（第三十一轮，跟 src/theme.ts 的 readThemePreference()
-      同步改）：localStorage 完全没存过值时，默认偏好是 'dark'，不是
-      'system'——所以下面没有存过值的分支不会再去查
-      prefers-color-scheme，直接给 'dark'。隐私模式读 localStorage 直接
-      抛异常那条 catch 分支同理也给 'dark'，理由一样：这类访客本质上
-      也是"从没存过偏好"的新访客。已经存过 light/dark/system 任意一个
-      值的访客，走的是上面 isPreference 命中的分支，这条默认值改动不会
-      影响到他们。
+      仍然要在 React 挂载前用内联同步脚本写这一行，不是可以省略的
+      历史包袱：`data-theme` 这个属性本身要在首帧渲染前就在 DOM 上，
+      CSS 里 `:root[data-theme='dark']` 这套令牌才有得选中，晚一步
+      （比如放到 React 组件里用 useEffect 写）会让首帧用不到任何一套
+      深浅色令牌值、样式全部落空，不是"闪一下白屏"这么轻微的问题。
     -->
     <script>
-      (function () {
-        try {
-          var stored = window.localStorage.getItem('portfolio-theme')
-          var preference = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark'
-          var resolved =
-            preference === 'system'
-              ? window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light'
-              : preference
-          document.documentElement.dataset.theme = resolved
-        } catch (e) {
-          document.documentElement.dataset.theme = 'dark'
-        }
-      })()
+      document.documentElement.dataset.theme = 'dark'
     </script>
   </head>
   <body>

@@ -1,8 +1,8 @@
 /**
  * 主标题艺术字的字体映射表（第二十九轮）。拆成独立模块而不是跟
  * TitleStyleEditor.tsx 放一起，是为了让这个组件文件只导出组件本身——
- * 跟 theme.ts/ThemeToggle.tsx、stylePreset.ts/StylePresetToggle.tsx
- * 是同一个既有拆分惯例（纯数据/常量单独一个文件，React 组件只导出
+ * 跟 stylePreset.ts/StylePresetToggle.tsx 是同一个既有拆分惯例
+ * （纯数据/常量单独一个文件，React 组件只导出
  * 组件），Fast Refresh 也因此能正常工作（同一个文件混着导出组件和
  * 非组件常量会让它退化成整页刷新，oxlint 的 only-export-components
  * 规则专门检查这个）。

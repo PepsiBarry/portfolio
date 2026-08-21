@@ -1,70 +1,40 @@
 /**
- * 主题（深/浅色）状态管理（第四轮）。
+ * 主题（深/浅色）状态管理。
  *
- * 三态而不是两态：`'system'` / `'light'` / `'dark'`。
- * 两态做不到"跟随系统"——用户在系统里切深浅色时网页应该实时跟着变，而
- * 一个只存 light/dark 的开关一旦被点过一次就永远锁死了。
+ * **第三十一轮起站点强制深色，不再提供浅色/跟随系统的选项**——之前这里
+ * 是一套 `'system' | 'light' | 'dark'` 三态偏好系统（localStorage 存
+ * 偏好、`ThemeToggle` 三态循环切换、`watchSystemTheme` 实时跟随系统），
+ * 站主决定不再需要这个选择，直接锁死深色。`ThemeToggle.tsx` 已删除，
+ * 页面上不再有深浅色切换入口。
  *
- * 存的是**偏好**（可能是 'system'），写到 DOM 上的是**解析后的结果**
- * （永远是 'light' 或 'dark'）。这样 CSS 那边只需要处理两种情况，不用
- * 再写一遍 prefers-color-scheme 媒体查询——少一处会写歪的地方。
+ * 这个文件保留下来（没有跟着 ThemeToggle 一起删）是因为
+ * `StylePresetToggle.tsx` 还在用 `applyTheme`/`resolveTheme`/
+ * `readThemePreference`：科技风/科技活力风会各自强制一个深浅色
+ * （`forcedThemeForStyle`），切回简约风时需要"恢复成用户的深浅色偏好"
+ * ——现在这个"偏好"永远是深色，所以 `readThemePreference` 直接返回
+ * `'dark'`，不再读 localStorage、不再有"没存过就回退到 dark"这层
+ * 兼容逻辑（没有别的值可能存在了）。`resolveTheme`/`applyTheme` 保留
+ * 原样不动，`StylePresetToggle` 那边不用改一行。
  *
- * **新访客默认深色（第三十一轮）**：`readThemePreference()` 在
- * localStorage 完全没存过值时，回退到的默认偏好是 `'dark'`，不是
- * `'system'`——这是站主的显式产品选择（新访客首屏就应该是深色），
- * 跟"根据操作系统当前是深色就顺带显示深色"是两回事：即使访客的系统是
- * 浅色模式，第一次打开也应该是深色；因为默认偏好本身就是 `'dark'`
- * （不是 `'system'`），`watchSystemTheme()` 不会对这类访客生效，系统
- * 切深浅色也不会带着页面变化，这正是"显式默认"而不是"系统跟随"的体现。
- * 只要 localStorage 里出现过任何一次显式写入（哪怕是用户手动点成了
- * "跟随系统"），`readThemePreference()` 就会读到那个真实存过的值，不再
- * 触发这条默认分支——老访客保存过的偏好完全不受这次改动影响。
- *
- * ⚠️ 这个文件里的存储 key、属性名、默认值跟 index.html `<head>` 里那段
- * 防闪烁内联脚本是**重复的**。那段脚本必须在 React 挂载之前同步执行完，
- * 没法 import 这个模块（会引入一次网络往返，闪烁就白防了），所以只能各写
- * 一份。改这里的任何一个常量，index.html 里那段也要同步改。
+ * ⚠️ index.html `<head>` 里那段防闪烁内联脚本原来跟这个文件的存储 key/
+ * 默认值是重复的两份——现在两边都简化成直接写死 `'dark'`，不再需要
+ * "改一处、另一处也要同步改"这条注意事项，但脚本本身还是要留着（防止
+ * React 挂载前那一瞬间 `data-theme` 缺失导致颜色令牌全部落空）。
  */
 
-export type ThemePreference = 'system' | 'light' | 'dark'
-/** 真正写到 <html data-theme> 上的值，永远是这两个之一 */
+/** 真正写到 <html data-theme> 上的值，永远是这两个之一。类型还留着两个
+ *  值（没有直接收窄成字面量 'dark'）是因为 StylePresetToggle 那边
+ *  `forcedThemeForStyle()` 仍然可能返回 'light'（科技活力风的固定
+ *  浅色，是独立于这次"锁死深色"决定的另一套机制，见该文件顶部注释）。 */
 export type ResolvedTheme = 'light' | 'dark'
 
-/** localStorage 的 key。改这里也要改 index.html 里的内联脚本 */
-export const THEME_STORAGE_KEY = 'portfolio-theme'
-
-const DARK_QUERY = '(prefers-color-scheme: dark)'
-
-function isPreference(value: unknown): value is ThemePreference {
-  return value === 'system' || value === 'light' || value === 'dark'
+/** 站点锁死深色，没有别的偏好可读——保留这个函数名只是为了
+ *  StylePresetToggle.tsx 不用跟着改一行 import。 */
+export function readThemePreference(): ResolvedTheme {
+  return 'dark'
 }
 
-/** 读用户存下来的偏好；没存过、存了脏数据、或者 localStorage 根本不可用
- *  （隐私模式）都回退到 'dark'——新访客的显式默认深色，见文件头注释 */
-export function readThemePreference(): ThemePreference {
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return isPreference(raw) ? raw : 'dark'
-  } catch {
-    return 'dark'
-  }
-}
-
-export function writeThemePreference(preference: ThemePreference): void {
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, preference)
-  } catch {
-    // 隐私模式/存储已满：只是这次选择不能跨会话保留，不影响当前页面，
-    // 静默降级（localStorage 的整体容错策略见第八轮）
-  }
-}
-
-export function systemPrefersDark(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia(DARK_QUERY).matches
-}
-
-export function resolveTheme(preference: ThemePreference): ResolvedTheme {
-  if (preference === 'system') return systemPrefersDark() ? 'dark' : 'light'
+export function resolveTheme(preference: ResolvedTheme): ResolvedTheme {
   return preference
 }
 
@@ -85,30 +55,4 @@ export function applyTheme(resolved: ResolvedTheme, withTransition = false): voi
     transitionTimer = window.setTimeout(() => root.classList.remove('theme-transition'), 250)
   }
   root.dataset.theme = resolved
-}
-
-/** 三态循环的顺序：跟随系统 -> 浅色 -> 深色 -> 回到跟随系统 */
-export function nextPreference(current: ThemePreference): ThemePreference {
-  if (current === 'system') return 'light'
-  if (current === 'light') return 'dark'
-  return 'system'
-}
-
-export const THEME_LABELS: Record<ThemePreference, { icon: string; label: string; title: string }> = {
-  system: { icon: '🖥️', label: '跟随系统', title: '当前：跟随系统深浅色设置。点击切换到浅色' },
-  light: { icon: '☀️', label: '浅色', title: '当前：浅色模式。点击切换到深色' },
-  dark: { icon: '🌙', label: '深色', title: '当前：深色模式。点击切换到跟随系统' },
-}
-
-/**
- * 订阅系统深浅色变化。**只有偏好是 'system' 时才需要响应**——用户显式
- * 选了 light 或 dark，就不该被系统设置改掉。
- *
- * 返回取消订阅的函数。
- */
-export function watchSystemTheme(onChange: (systemIsDark: boolean) => void): () => void {
-  const mq = window.matchMedia(DARK_QUERY)
-  const handler = (e: MediaQueryListEvent) => onChange(e.matches)
-  mq.addEventListener('change', handler)
-  return () => mq.removeEventListener('change', handler)
 }

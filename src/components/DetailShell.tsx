@@ -1,4 +1,3 @@
-import ThemeToggle from './ThemeToggle'
 import BeianFooter from './BeianFooter'
 import { href, linkHandler } from '../router'
 import type { ProfileSeed } from '../types'
@@ -93,7 +92,6 @@ export default function DetailShell({ profile, children }: DetailShellProps) {
             ← 返回作品集
           </a>
           <div className="flex items-center gap-1">
-            <ThemeToggle />
             <a
               href={href('/edit')}
               aria-label="进入编辑模式"

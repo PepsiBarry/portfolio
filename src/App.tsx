@@ -9,11 +9,9 @@ import AnimatedBackground from './components/AnimatedBackground'
 import VideoBackground from './components/VideoBackground'
 import UnsplashBackground from './components/UnsplashBackground'
 import UnsplashAttribution from './components/UnsplashAttribution'
-import ThemeToggle from './components/ThemeToggle'
 import StylePresetToggle from './components/StylePresetToggle'
 import TitleStyleEditor from './components/TitleStyleEditor'
 import { TITLE_FONT_STACKS } from './titleStyle'
-import { forcedThemeForStyle } from './stylePreset'
 import ShortcutHelp from './components/ShortcutHelp'
 import BeianFooter from './components/BeianFooter'
 import ModalShell from './components/ModalShell'
@@ -1624,7 +1622,6 @@ function App() {
             页面请求，让 Nginx Basic Auth 在服务器层执行校验。 */}
         <div className="flex flex-none flex-wrap items-center gap-2">
           <StylePresetToggle value={stylePreset} onChange={handleStylePresetChange} />
-          <ThemeToggle lockedTheme={forcedThemeForStyle(stylePreset)} />
           {!isEditMode && (
             <a
               href={href('/edit')}

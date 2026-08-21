@@ -1,9 +1,13 @@
 /**
  * 外观风格预设（第二十八轮），跟深浅色主题是两个独立的维度。
  *
- * 三选一：`'minimal'`（简约风，默认，即改造前的既有视觉，继续支持深浅色
- * 双模式）、`'tech'`（科技风，固定深色调）、`'vibrant'`（科技活力风，固定
- * 浅色调）。tech/vibrant 为什么固定单一模式而不是各自也配一套深浅双版本，
+ * 三选一：`'minimal'`（简约风，默认，即改造前的既有视觉）、`'tech'`
+ * （科技风，固定深色调）、`'vibrant'`（科技活力风，固定浅色调）。第
+ * 三十一轮起站点整体强制深色（见 src/theme.ts 顶部注释，深浅色切换入口
+ * 已删除），minimal 风格的深浅色双模式令牌定义还留在 index.css 里（没有
+ * 删除浅色那一半 CSS，只是不再有入口让访客切过去），tech/vibrant 这两个
+ * 固定基调完全不受影响，继续各自锁死深色/浅色。tech/vibrant 为什么固定
+ * 单一模式而不是各自也配一套深浅双版本，
  * 见 `FORCED_THEME` 下面的注释——简单说：两者的视觉识别度都系在一个具体的
  * 明暗基调上，做出"反过来的那一版"意义不大，还会把风格数量实质上翻倍成
  * 六套，成本收益不成比例。
@@ -21,7 +25,7 @@
 export type StylePreset = 'minimal' | 'tech' | 'vibrant'
 
 export const STYLE_LABELS: Record<StylePreset, { icon: string; label: string; title: string }> = {
-  minimal: { icon: '◻', label: '简约风', title: '当前：简约风（默认，支持深浅色切换）。点击切换到科技风' },
+  minimal: { icon: '◻', label: '简约风', title: '当前：简约风（默认）。点击切换到科技风' },
   tech: { icon: '◈', label: '科技风', title: '当前：科技风（固定深色）。点击切换到科技活力风' },
   vibrant: { icon: '◆', label: '科技活力风', title: '当前：科技活力风（固定浅色）。点击切换到简约风' },
 }
