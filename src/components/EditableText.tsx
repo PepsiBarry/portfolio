@@ -76,6 +76,23 @@ export default function EditableText({
   // 编辑中：Konva 节点隐藏，改由 HTML 覆盖层接管显示与交互
   if (isEditing) return null
 
+  /**
+   * 文字实际排版宽度钳制在画布边界内（第三十轮，移动端邮箱文字冲出模块）。
+   *
+   * element.width 是这个文字框自己声明的宽度，用户可以在编辑器里把它拖得
+   * 比画布本身还宽——Stage 是一个真实的 <canvas>，绘制坐标一旦超出
+   * stageSize，浏览器只会静默裁掉那部分像素，不会自动换行避让（canvas
+   * 天生没有"内容溢出"的概念，超界的字直接不画，但 Konva 的自动换行算法
+   * 是按 element.width 而不是"画布还剩多少空间"来决定在哪断行的，所以
+   * 换行位置本身可能已经在可视区域之外）。用 stageSize.width - element.x
+   * （从文字框左边界到画布右边界还剩多少空间）钳一道，保证换行永远发生在
+   * 画布实际可见的范围内，跟 element.width 本身设得多宽无关。绝大多数
+   * 元素框本来就在画布以内，这个 min 不会变什么；只有框本身画出界的这一种
+   * 情况下才会收紧。选中框/Transformer 手柄仍然按 element.width 原样显示，
+   * 用户依然能看到、能拖拽调整这个元素真实声明的宽度。
+   */
+  const effectiveWidth = Math.max(0, Math.min(element.width, stageSize.width - element.x))
+
   return (
     <>
       {element.backgroundColor && (
@@ -114,12 +131,20 @@ export default function EditableText({
         text={element.content}
         x={element.x}
         y={element.y}
-        width={element.width}
+        width={effectiveWidth}
         height={element.height}
         rotation={element.rotation}
         fontSize={element.fontSize ?? 20}
         align={element.linkHref ? 'center' : 'left'}
         verticalAlign={element.linkHref ? 'middle' : 'top'}
+        // Konva 默认 wrap='word' 只在空白处断行：邮箱/链接这类没有空格的
+        // 长英文数字串会被当成一个不可拆分的"词"，宽度超过 width 时直接
+        // 整段越过元素右边界画出去（不会被裁切，Konva 不会静默截断超宽的
+        // 单个"词"）。改成 'char' 允许在任意字符间断行，从根上保证渲染
+        // 内容永远不会超出 element.width——对中文/短英文词完全零影响（本来
+        // 就在空白/字符边界断得开，两种模式渲染结果一致），只在"一整段没有
+        // 空格的长文本"这一种情况下从"越界"变成"另起一行"。
+        wrap="char"
         // 没写过 color 字段 = 未指定 = 跟随主题；写过就原样用（用户创作意图）。
         // 规则和向后兼容说明见 src/canvasTheme.ts 的 resolveTextFill()
         fill={resolveTextFill(element.color, colors)}
